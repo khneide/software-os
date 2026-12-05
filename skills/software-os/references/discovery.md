@@ -1,0 +1,7 @@
+# Discovery
+
+Use discovery when the goal, expected behavior, affected scope, or essential decisions are unclear. For an existing project, inspect its authoritative docs, tracker, domain terms, and relevant implementation first. Resolve what the available evidence already answers. For a new idea, identify the intended users, their problem, the desired outcome, and the riskiest assumption to validate.
+
+Ask the smallest question that resolves the next consequential uncertainty. When there are viable options, explain their tradeoff and recommend one based on the available evidence. Use the project's domain language and existing decision records. Record the confirmed outcome, boundaries, acceptance examples, and remaining decisions in the project's authorized task location or local Markdown when needed to continue the work. [Upstream discovery](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/engineering/grill-with-docs/SKILL.md)
+
+Once a scoped outcome for an existing repository is agreed, return to [interactive routing](../SKILL.md#interactive-development). For a new idea, hand back the opportunity and the next question or validation step before project creation. For unrecognized work, identify the intended outcome and whether an existing route supports it. If a material decision is open or the work remains unsupported, report the decision or boundary and the evidence needed to proceed.

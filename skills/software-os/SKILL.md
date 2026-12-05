@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Review a proposed test against a project's public behavior and existing tests, or manage Software OS repository enrollment for Codex.
+description: Guide interactive development in existing repositories, including onboarding, small changes, features, bug fixes, refactors, and discovery. Also review proposed tests and manage optional Codex repository enrollment.
 ---
 
 # Software OS
@@ -19,6 +19,17 @@ Read the project's existing instructions for conflicts with the requested change
 
 If the helper reports edited or ambiguous instructions, show the affected text to the owner and ask how to reconcile it. Keep the current file intact. An unenrolled repository requires an enable request before it acquires a default.
 
-## Other development requests
+## Interactive development
 
-For other development work, tell the user this version provides behavioral test review and Codex enrollment. Follow the project's own guidance for their task.
+Resolve the target repository, desired outcome, and scope from the request and project guidance. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
+
+| Request | Workflow |
+| --- | --- |
+| Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |
+| Make a confirmed, localized, low-risk edit that preserves software behavior and structure, such as a documentation correction | [Small change](references/interactive.md#small-change) |
+| Add or intentionally change observable behavior | [Feature](references/interactive.md#feature) |
+| Correct observed behavior against an established expectation | [Bug fix](references/interactive.md#bug-fix) |
+| Improve structure while preserving observable behavior | [Refactor](references/interactive.md#refactor) |
+| Resolve material ambiguity, explore a new idea, or triage an unrecognized request | [Discovery](references/discovery.md) |
+
+For development in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small. If a request needs an unsupported workflow or execution mode, clarify its scope through discovery and report the boundary. This release supports interactive work in existing repositories and discovery for new ideas.
