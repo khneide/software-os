@@ -3,11 +3,13 @@
 
 **Date:** December 5, 2026  
 **Status:** Milestones 1 and 2 verified in two pilot repositories. Interactive workflows are next.
-**Audience:** Coding agent continuing the design in Codex CLI
+**Audience:** People and coding agents maintaining the shared skill and its harness integrations
 
 ## 1. Mandate for the receiving agent
 
 Continue designing a reusable Software Development Operating System (Software OS, or SDOS). The objective is to eliminate ad hoc software development across all of the owner's projects by expressing development practices as repeatable, inspectable, versioned processes.
+
+Distribute Software OS as a portable AI coding agent skill. Write shared workflows so a compatible agent can perform them using its own tools. Keep harness-specific discovery, invocation, repository defaults and worker controls in the integration for that harness. Codex is the first integration tested in this repository.
 
 In this repository, make a local Git commit after each meaningful, verified change. Keep related implementation and tests together, and describe the outcome in the commit subject.
 
@@ -25,7 +27,7 @@ The system must support:
 - Reuse of skills and workflows across repositories, with project-specific knowledge and artifacts remaining separate from shared methodology.
 - Clear completion criteria, meaningful verification, and risk-proportionate quality gates.
 - Reusable, independently improvable components rather than a monolithic prompt or tightly coupled agent framework.
-- A simple way to invoke the system from Codex CLI and potentially other coding harnesses later.
+- A shared skill that can be invoked from compatible coding agents and whose methodology is independent of any particular agent runtime.
 
 Success means the owner can open a supported project, invoke the Software OS, describe an intent, and have the system route to a suitable process. The process can be resumed, reviewed, improved, and reused. For approved AFK work, the owner can return to verified changes, evidence, and an explicit report of anything unresolved.
 
@@ -40,8 +42,9 @@ Non-goals for the first version: building a general-purpose agent framework, rep
 3. Avoid reinventing existing solutions; leverage Jake Van Clief's ICM and Matt Pocock's skills where they fit.
 4. Support AFK workflows comparable to Matt's implement-spec approach as well as interactive collaboration.
 5. Reuse the OS across multiple repositories and projects.
-6. Make Software OS available by explicit invocation across repositories. On request, the entry skill or a command can make Software OS the default for development work in the current repository by creating or updating its root `AGENTS.md`. The owner can invoke it again to refresh those instructions from the shared methodology. Preserve project-authored guidance and keep this choice scoped to the selected repository.
+6. Make Software OS available by explicit invocation across repositories. On request, the entry skill or a command can make Software OS the default for development work in the current repository and refresh those instructions from the shared methodology. Preserve project-authored guidance and keep this choice scoped to the selected repository. The Codex integration creates or updates the root `AGENTS.md`.
 7. Deliver interactive work in existing repositories in v1, interactive greenfield bootstrap in v2, and approved AFK execution in v3. Section 15 records the agreed release scope.
+8. Keep the core skill portable across compatible AI coding agents. Describe required capabilities by the work they enable. Confine runtime-specific commands, configuration and instruction-loading behavior to their integrations.
 
 ### Working design proposals, subject to validation
 
@@ -51,7 +54,6 @@ Non-goals for the first version: building a general-purpose agent framework, rep
 - Shared, versioned methodology separated from project context and per-run state.
 - Adaptive rigor, deterministic gates, dependency pinning, and workflow evaluations.
 - Use built-in workers initially; add custom TOML agent profiles only when runtime configuration requires them.
-- Keep the core portable and the Codex integration thin.
 
 No exact directory structure, workflow DSL, state schema, upstream revision, orchestration engine, or skill inventory has been approved yet.
 
@@ -71,7 +73,7 @@ No exact directory structure, workflow DSL, state schema, upstream revision, orc
 | Adaptive rigor | Small safe changes have a lightweight process; high-risk changes have stronger gates. |
 | Evidence over assertions | A model saying tests passed is not a substitute for actual test results. |
 | Human authority | Consequential product and architecture decisions require authorization; approved execution can be autonomous. |
-| Runtime portability | Keep methodology distinct from harness-specific execution features. |
+| Runtime portability | Express workflows and handoffs in the skill and its references. Verify discovery, opt-in behavior, project instructions and execution features separately for each harness that claims support. |
 | Continuous improvement | Improve shared workflows through versioned changes and evaluations, not silent self-modification. |
 
 ## 5. Existing approaches to leverage
@@ -104,19 +106,15 @@ Candidate reuse areas:
 
 Investigate Matt's implement-spec and Sandcastle approaches before implementing ticket orchestration or worktree management ourselves. In particular verify whether upstream already provides dependency scheduling, parallel workers, worktrees, integration, retry and verification behavior, and whether it works with Codex. Do not assume all those properties belong to one skill.
 
-### 5.3 Codex as the initial runtime
+### 5.3 Skill format and the first tested integration
 
-References:
-- https://developers.openai.com/codex/skills
-- https://developers.openai.com/codex/subagents
-- https://developers.openai.com/codex/guides/agents-md
-- https://agentskills.io/
+The Agent Skills specification defines a directory with a `SKILL.md` entry and optional resources. The behavioral test review uses that boundary directly. Its inputs are a proposed test, the project's public interface, existing tests and the bundled TDD references. An agent that can read those inputs can apply the review instructions with its own tools. [Agent Skills specification](https://agentskills.io/specification) · [Software OS entry](skills/software-os/SKILL.md)
 
-Verify current CLI documentation and installed version. Candidate native capabilities: global and repository skills, AGENTS.md instructions, built-in and custom subagents, tool execution, sandboxing, MCP and noninteractive execution. Avoid custom orchestration unless proven necessary.
+Codex discovers repository skills under `.agents/skills/`. Its `agents/openai.yaml` policy controls implicit invocation. The enrollment helper writes a versioned section to the root `AGENTS.md`, checks for a higher-priority `AGENTS.override.md`, and warns about Codex's default instruction size limit. These behaviors belong to the Codex integration. The two pilot repositories used Codex CLI `0.174.0`. [Codex skill discovery and invocation](https://developers.openai.com/codex/skills/) · [Codex project instructions](https://developers.openai.com/codex/guides/agents-md/) · [Milestone 2 pilot](#milestone-2-result)
 
-The prior discussion considered a globally installed `~/.agents/skills/software-factory/` entry skill, perhaps symlinked to a version-controlled source repository. Confirm supported discovery paths and symlink behavior. Do not modify `~/.codex/AGENTS.md` to force factory instructions on every session. Project-level AGENTS.md can opt a project into default factory use if desired. For unrelated sessions, explicit skill invocation should remain possible; verify how to prevent unwanted implicit invocation if strict opt-in is needed.
+Claude Code also consumes `SKILL.md`, but documents `.claude/skills/` for project installation and slash commands for explicit invocation. This illustrates which details vary across hosts. Software OS has yet to pilot review or enrollment on another agent. [Claude Code skills](https://code.claude.com/docs/en/skills)
 
-Custom agent TOML profiles under `~/.codex/agents/` or repository `.codex/agents/` are optional, not required simply to invoke a skill. Use them only if different models, effort, tools, sandbox policies or stable worker instructions are valuable. Validate which fields and inheritance behaviors are actually supported. Start with native workers if possible.
+Custom agent TOML profiles under `~/.codex/agents/` or repository `.codex/agents/` are optional, not required simply to invoke a skill. Use them only if different models, effort, tools, sandbox policies or stable worker instructions are valuable. Validate which fields and inheritance behaviors are actually supported. Start with native workers if possible. [Codex subagents](https://developers.openai.com/codex/subagents)
 
 ## 6. Logical architecture
 
@@ -133,7 +131,7 @@ Workflow definition (ICM-inspired composition)
 Reusable engineering skills (upstream + local)
     |  runtime adapter invokes agent/tools
     v
-Codex workers / scripts / CI / existing AFK runner
+Host agent / project scripts / CI / existing AFK runner
     |
     v
 Project context, code, durable run artifacts and evidence
@@ -141,7 +139,7 @@ Project context, code, durable run artifacts and evidence
 
 The dispatcher selects a process; it should not embody every engineering practice. Workflows specify what happens and when; skills specify how to perform individual capabilities. Project data supplies facts and constraints. The runtime owns execution mechanics. Scripts and CI enforce deterministic checks. A versioned methodology repository owns reusable policies, templates and evaluations.
 
-A useful conceptual boundary is: **skills are the reusable capability, ICM is the composition/context pattern, and Codex is the initial runtime**. This is a proposed synthesis, not an official integration of those projects.
+The ports-and-adapters pattern gives a practical test for this boundary. Moving a review to another host should change how the agent finds and invokes the skill while preserving what it reviews and what evidence it returns. The current review needs only instructions and files. A future workflow that needs worker isolation or resumption must identify that capability and verify it on the host that offers it. [Cockburn’s original ports-and-adapters article](https://alistair.cockburn.us/hexagonal-architecture)
 
 ## 7. Workflow catalog
 
@@ -380,7 +378,7 @@ For every gap, record supporting sources and exact upstream paths, current capab
 
 For v1, use the project's authoritative docs and tracker, with local Markdown as the fallback. Routine work can proceed within the request. Return consequential product or architecture choices to the owner. The default handback is verified local changes, with commits following project convention.
 
-Repository enrollment and refresh should draw from one versioned source. Repeating either operation at the same revision should produce no further edit. Keep the repository guidance short enough to delegate detailed workflow rules to the shared skill. The exact command syntax and mechanism for identifying Software OS instructions are open design choices.
+Codex enrollment and refresh use the bundled, versioned template. Repeating either operation at the same revision preserves the managed file. The short section delegates development guidance to the shared skill. Enrollment for any additional host needs evidence of how it loads repository instructions.
 
 Use local checkouts of two small third-party open-source projects for the v1 pilot. Candidate projects are [python-humanize/humanize](https://github.com/python-humanize/humanize) and [sindresorhus/p-limit](https://github.com/sindresorhus/p-limit). Pin each checkout and record its baseline checks when the pilot begins.
 

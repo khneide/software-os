@@ -1,8 +1,10 @@
 # Software OS
 
-Software OS is a Codex skill for development in existing Git repositories. Today it can review a proposed test against the project's public behavior and existing tests. You can invoke it for one request or make it the repository default. Both modes were verified with Codex CLI `0.174.0` in the humanize and p-limit pilots.
+Software OS is a portable skill for AI coding agents. Its current workflow reviews a proposed test against the project's public behavior and existing tests. A compatible agent needs to load the entry instructions, follow relative links to the bundled references, and read the project's code and diff. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
-## Install in one repository
+Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots verified one-off review and optional repository enrollment in Codex. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](SOFTWARE-OS.md#milestone-1-result)
+
+## Install for Codex in one repository
 
 You need Codex, Git, Python 3.9 or later, and a local checkout of Software OS. From **any directory inside the target Git worktree**, run the following in a POSIX shell. Replace the quoted path with the absolute path to your Software OS checkout. The command copies the complete skill, including its helper and TDD references, and stops if the destination already exists.
 
@@ -25,7 +27,7 @@ Open a fresh Codex session in the target repository. Installing the files makes 
 
 > $software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?
 
-## Make it the repository default
+## Make it the repository default in Codex
 
 | In Codex, ask | Effect |
 | --- | --- |
