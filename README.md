@@ -1,12 +1,12 @@
 # Software OS
 
-Software OS is a portable skill for AI coding agents. Its current workflow reviews a proposed test against the project's public behavior and existing tests. A compatible agent needs to load the entry instructions, follow relative links to the bundled references, and read the project's code and diff. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for interactive development in existing repositories. It guides project onboarding, small changes, features, bug fixes, refactors, and discovery. It also reviews proposed tests against public behavior and existing tests. A compatible agent loads the entry instructions and bundled references, then uses its own tools to inspect the repository, make changes, and run the project's checks. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
-Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots verified one-off review and optional repository enrollment in Codex. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](SOFTWARE-OS.md#milestone-1-result)
+Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](SOFTWARE-OS.md#milestone-3-result)
 
 ## Install for Codex in one repository
 
-You need Codex, Git, Python 3.9 or later, and a local checkout of Software OS. From **any directory inside the target Git worktree**, run the following in a POSIX shell. Replace the quoted path with the absolute path to your Software OS checkout. The command copies the complete skill, including its helper and TDD references, and stops if the destination already exists.
+You need Codex, Git, Python 3.9 or later, and a local checkout of Software OS. From **any directory inside the target Git worktree**, run the following in a POSIX shell. Replace the quoted path with the absolute path to your Software OS checkout. The command copies the complete skill and stops if the destination already exists.
 
 ```sh
 python3 - '/absolute/path/to/software-os' <<'PY'
@@ -23,9 +23,17 @@ shutil.copytree(source, target)
 PY
 ```
 
-Open a fresh Codex session in the target repository. Installing the files makes `$software-os` available on request. For a one-off review, try this prompt with a proposed test in your working diff.
+To update an existing copy, move the installed `.agents/skills/software-os/` directory to a backup location outside any directory Codex scans for skills. Rerun the copy command with the updated checkout and start a fresh Codex session. Refresh enrollment separately if the managed instructions need an update.
 
-> $software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?
+## Use Software OS
+
+Open a fresh Codex session in the target repository and start a request with `$software-os`.
+
+| Task | Example request |
+| --- | --- |
+| Onboard a repository | `$software-os Onboard this repository and establish a baseline from the project's own checks.` |
+| Fix a bug | `$software-os Fix the formatter error on an empty input. Reproduce it with a focused test and run the relevant project checks.` |
+| Review a proposed test | `$software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?` |
 
 ## Make it the repository default in Codex
 
@@ -39,6 +47,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 ## Project status
 
-Milestones 1 and 2 cover explicit invocation, behavioral test review, and repository enrollment. Milestone 3 will add project onboarding and interactive routing for changes, features, bugs, refactors, and requests that need discovery. End-to-end pilot evaluation and fresh-session handoffs are planned for milestone 4. [Design, roadmap, and pilot results](SOFTWARE-OS.md)
+Milestone 3 delivered interactive workflows and exercised them in local pilots. Milestone 4 will evaluate v1 against the release criteria, replay a historical bug against the upstream regression test, and resume work from a handoff in a fresh session. [Design, roadmap, and pilot results](SOFTWARE-OS.md)
 
 Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment behavior. [Skill instructions](skills/software-os/SKILL.md) · [Enrollment regression tests](tests/test_enrollment.py)

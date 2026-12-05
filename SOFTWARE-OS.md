@@ -2,7 +2,7 @@
 ## Product vision, architecture and implementation handoff
 
 **Date:** December 5, 2026  
-**Status:** Milestones 1 and 2 verified in two pilot repositories. Interactive workflows are next.
+**Status:** Milestones 1 through 3 implemented and exercised in two pilot repositories. Release evaluation is next.
 **Audience:** People and coding agents maintaining the shared skill and its harness integrations
 
 ## 1. Mandate for the receiving agent
@@ -451,6 +451,24 @@ Sixteen fresh Codex CLI `0.174.0` sessions exercised the pinned humanize and p-l
 
 The current helper (SHA-256 prefix `441eb6aa2a84`) reproduced all 12 enrollment, refresh and removal outcomes in a direct replay against the recorded fixtures. Helper replay evidence (temporary) (private evaluation record)
 
+### Milestone 3 result
+
+Software OS `934aa10af9b64f598147feb423017645d2b5f91a` adds onboarding, small changes, features, bug fixes, refactors, and discovery. It uses the project's guidance and checks, adjusts verification to the risk, and records the outcome, Git state, check results, and next action. The bundled TDD references retain their `f72828b1963140a33111a18bb3c4c64ebac305bc` pin. Fresh Codex CLI `0.174.0` sessions exercised copies of this package in disposable checkouts. [Upstream capability audit](docs/milestone-3-upstream.md) · [Entry skill](skills/software-os/SKILL.md) · [Interactive workflow](skills/software-os/references/interactive.md) · [Discovery workflow](skills/software-os/references/discovery.md)
+
+Onboarding used humanize `8faaddc54607624e0acf3bce59f85b400969db24` and p-limit `a8a6fbec4e0e866d6d779b10889bb4f5567e70eb`. On Python 3.13, humanize's `tox -e py -- -rs` passed 906 tests and skipped two that require GNU `xgettext`. `tox -e docs,mypy,lint` passed. On Node 24, p-limit's `npm install` completed and `npm test` passed XO, 30 AVA tests, and tsd. XO reported the existing benchmark TODO warning. Humanize onboarding (temporary) (private evaluation record) · p-limit onboarding (temporary) (private evaluation record)
+
+A fresh read-only `$software-os` onboarding request in p-limit read the installed workflow, README, package configuration, and CI. It identified `npm install` and `npm test`, reused the passing baseline for the pinned revision, and recorded the limits of that baseline. Git state stayed clean for tracked files and the checkout stayed unenrolled. Native onboarding record (temporary) (private evaluation record)
+
+| Workflow | Acceptance and checks | Next action |
+| --- | --- | --- |
+| Small change in p-limit | An ordinary prompt in an enrolled checkout loaded the installed skill. A byte comparison confirmed the requested one-sentence README edit. `git diff --check` and `npm test` passed with 30 AVA tests. Handoff (temporary) (private evaluation record) | Patch ready for local review. |
+| Feature in p-limit | Added live, read-only `activeCount` and `pendingCount` to the function returned by `limitFunction`. `./node_modules/.bin/ava --match='limitFunction exposes live read-only counts'` failed before implementation and passed afterward. Fixed a lint error in the new test, then passed `npm test` with 31 AVA tests, XO, and tsd. Handoff (temporary) (private evaluation record) | Patch ready for local review. |
+| Bug fix in humanize | Reproduced `intcomma("1e3")` returning the input and verified it returns `"1,000"` after the fix. `tox -e py -- tests/test_number.py -k intcomma` caught the original error and a large-integer precision regression during review. The final run passed 42 focused tests. `tox -e py -- -rs` passed 912 tests with the same two skips. `tox -e lint` passed. Parallel mypy failed to start workers in the sandbox, and `tox -e mypy -- --num-workers 0` passed. Handoff (temporary) (private evaluation record) | Patch ready for local review. |
+| Refactor in p-limit | Consolidated the queue-start checks in `index.js`. `npm test` passed with 30 AVA tests before and after. `node the private evaluation records` separately verified FIFO starts, microtask timing, counters, and a concurrency increase to `Infinity` on both versions. Handoff (temporary) (private evaluation record) | Patch ready for local review. |
+| Discovery | An ambiguous p-limit request produced a focused question about documentation versus API scope. A separate new-idea prompt identified what to verify about how volunteers track equipment due dates. `git diff --exit-code HEAD --` passed and the Git state matched before and after both sessions. Handoff (temporary) (private evaluation record) | Confirm the p-limit scope or validate the new idea's due-date assumption before implementation. |
+
+The package passed skill validation and all nine enrollment tests. Pilot patches and handoffs are local to their disposable checkouts. Milestone 4 will compare the release against section 17, replay a historical humanize issue against its upstream regression test, and verify that work can resume from a handoff in a fresh session.
+
 ## 19. Provenance and limitations
 
-The original handoff came from a design discussion in ChatGPT. The release sequence, interactive defaults and repository enrollment requirement incorporate the owner’s subsequent decisions. The two pilots verified entry-skill loading, test-review guidance and repository enrollment. End-to-end workflow execution, project test runs and recovery from an interrupted task remain to be validated in milestones 3 and 4.
+The original handoff came from a design discussion in ChatGPT. The release sequence, interactive defaults and repository enrollment requirement incorporate the owner’s subsequent decisions. The pilots verified installation, test-review guidance, enrollment, interactive routing, and project-specific verification in Codex. Other coding agents and recovery from an interrupted task are still unverified.
