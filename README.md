@@ -1,6 +1,6 @@
 # Software OS
 
-Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. An approved local Markdown backlog can enter at implementation or be prepared for bounded unattended execution. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. Prepare bounded unattended execution from a local Markdown backlog, one GitHub issue, or a GitHub spec with selected child tickets. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
 Codex CLI `0.174.0` on macOS is the tested host. The release matrix exercises local Markdown for both delivery modes. Supervised delivery follows the project's configured tracker and authorized operations. Bounded AFK uses one local Git checkout, sequential ticket execution and explicit approval of the exact run definition. Live hosted-tracker and additional-host parity remain unverified. [Installed release evaluation](docs/sop-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
 
@@ -33,9 +33,17 @@ Open a fresh Codex session in the target repository and start a request with `$s
 | Deliver an approved backlog | `$software-os Deliver the approved backlog in .scratch/loan-count/spec.md.` |
 | Fix a bug | `$software-os Fix the formatter error on an empty input. Reproduce it with a focused test and run the relevant project checks.` |
 | Review a proposed test | `$software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?` |
-| Prepare unattended implementation | `$software-os Prepare an unattended run for the approved project scope. Show me the exact run definition and digest before launch.` |
+| Prepare unattended implementation from Markdown | `$software-os Prepare an unattended run for the approved project scope. Show me the exact run definition and digest before launch.` |
+| Prepare unattended implementation from one GitHub issue | `$software-os Prepare a local AFK run for https://github.com/acme/equipment/issues/57. Show me the definition and digest.` |
+| Prepare unattended implementation from a GitHub spec | `$software-os Prepare a local AFK run for https://github.com/acme/equipment/issues/42 with tickets #43, #44 and #45. Show me the definition and digest.` |
 
 For an idea without a repository, open a session from a checkout where the skill is already installed. Name the new project's intended directory separately when it is known. Once the new checkout exists, you can install the skill there and use a backlog reference to continue in a fresh session. [New-project discovery](skills/software-os/references/discovery.md#new-project-discovery) · [Bootstrap](skills/software-os/references/bootstrap.md)
+
+### Run unattended from GitHub
+
+Start with an open, ready-labeled issue, or use `to-spec` and `to-tickets` to publish a spec and its tickets before selecting them. Software OS can import GitHub's native sub-issues and blockers or the pinned tracker's explicit parent and blocker text. It uses the local GitHub CLI to read the selected issues and snapshot their scope, criteria, and dependencies. If `gh` is missing, approve installation before continuing. If sign-in is required, run `gh auth login --hostname github.com` in your terminal. [GitHub import procedure](skills/software-os/references/afk.md#import-github-issues)
+
+Review the target checkout, issue sources, checks, base and full definition. To start, reply `I approve <exact SHA-256>. Launch this run.` If interrupted, ask `$software-os Resume the same run with my approved digest <SHA-256>.` Keep the approved snapshots for local recovery. The handback links ticket outcomes to the original issues and reports the local integration commit and verification. [AFK approval and recovery](skills/software-os/references/afk.md#obtain-and-verify-approval)
 
 ## Make it the repository default in Codex
 

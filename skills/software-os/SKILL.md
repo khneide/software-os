@@ -19,7 +19,7 @@ If the helper reports edited or ambiguous instructions, show the affected text t
 
 ## Unattended implementation
 
-Read [AFK implementation](references/afk.md) only when the owner explicitly invokes Software OS and requests AFK or unattended implementation. Launch or resume requires the owner's explicit approval of the exact run digest.
+Read [AFK implementation](references/afk.md) only when the owner explicitly invokes Software OS and requests AFK or unattended implementation. Use local Markdown, one GitHub issue, or a GitHub spec with explicitly selected child tickets. Follow the [GitHub import procedure](references/afk.md#import-github-issues) for a new GitHub-backed run. Launch or resume requires the owner's explicit approval of the exact run digest.
 
 ## Interactive development
 

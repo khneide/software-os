@@ -1,8 +1,12 @@
 # AFK implementation for Codex
 
-Use this route for an explicit `$software-os` request for unattended implementation in one local Git checkout. The owner chooses the starting branch and commit, authoritative spec and ticket files, check commands, destinations, and limits. Resolve missing or disputed inputs with the owner before asking for approval. The coordinator needs a POSIX host with permission to update the approved local refs and create detached worktrees, plus a signed-in native Codex CLI that can enforce the worker sandbox.
+Use this route for an explicit `$software-os` request for unattended implementation in one local Git checkout. The owner chooses the starting branch and commit, authoritative Markdown files or GitHub issue selection, check commands, destinations, and limits. Resolve missing or disputed inputs with the owner before asking for approval. The coordinator needs a POSIX host with permission to update the approved local refs and create detached worktrees, plus a signed-in native Codex CLI that can enforce the worker sandbox.
 
-## Draft the run
+## Choose the input
+
+Use the owner's local Markdown paths or import the exact GitHub issues they requested. For recovery, proceed directly to [resume](#launch-or-recover-an-approved-run) with the existing plan and approved inputs.
+
+### Local Markdown
 
 Use the project's local Markdown spec and tickets. Name each ticket with a unique lowercase filename using letters, digits, and optional dashes. Software OS accepts both local ticket formats.
 
@@ -10,6 +14,37 @@ Use the project's local Markdown spec and tickets. Name each ticket with a uniqu
 - Local `to-tickets` output puts the tickets in an `issues/` directory next to the spec. Keep the numbered filename and heading, the checklist in the ticket body, and the `Status:` and `Blocked by:` fields. Use `ready-for-agent` for eligible tickets. Blockers may be issue numbers, titles, or number-and-title references. Separate multiple blockers with commas, using issue numbers for titles containing commas. Use `None (can start immediately)` when there are no blockers. A bare number or the no-blocker value may end with a period.
 
 Include every prerequisite in the plan. A ticket labeled `ready-for-agent` becomes runnable after its prerequisites have passed checks.
+
+### Import GitHub issues
+
+A standalone GitHub issue can supply a bounded bug fix, refactor or other code change. For a feature spanning multiple tickets, ask for the spec issue URL and the exact child ticket numbers to include. Each selected work item must be open and carry the project's ready label. The full GitHub.com issue URL fixes the source repository, including when working in a fork. Record the target checkout separately.
+
+For a live import, check `command -v gh` on the local host. Local Markdown and recovery from saved snapshots skip GitHub setup.
+
+1. If `gh` is missing, identify the platform and show the exact installation command for its package manager, such as `brew install gh` on a Mac with Homebrew. Ask permission before running it. If the owner declines, stop the import. On approval, run the command and verify `gh --version`, then continue with the original import.
+2. If the importer reports that sign-in is required, have the owner run `gh auth login --hostname github.com` in their terminal. Retry the original import after sign-in to verify access to the requested issues. If the signed-in account lacks read access, report the source repository and the failed read and stop preparation until access is resolved.
+
+Resolve `skill_dir` relative to the installed skill entry and `checkout` to the root of the target checkout. Set `ready_label` to the project's mapped label for `ready-for-agent`, using the default role name when the project has no override. Run the importer with the requested issue URL or spec and ticket selection.
+
+```sh
+python3 "$skill_dir/scripts/afk_github.py" --checkout "$checkout" \
+  --ready-label "$ready_label" --issue https://github.com/acme/equipment/issues/57
+```
+
+```sh
+python3 "$skill_dir/scripts/afk_github.py" --checkout "$checkout" \
+  --ready-label "$ready_label" --spec https://github.com/acme/equipment/issues/42 \
+  --ticket 43 --ticket 44 --ticket 45
+```
+
+- For GitHub's native tracker format, use the default mode. The importer reads sub-issue membership and native `blocked_by` relationships. A parent groups tickets. Blockers determine execution order.
+- If the project explicitly uses text relationships because native ones are unavailable, add `--text-backed`. For a spec run, each selected child identifies its parent with `Part of #42` or the ticket's parent section. Use the pinned tracker's top-level `Blocked by: #43, #45` line or the ticket template's `## Blocked by` section. Resolve conflicting declarations before preparing a run. An API failure alone gives insufficient evidence about dependencies.
+- Use the maintainer's authoritative Agent Brief when present and the issue checklist otherwise. When there are competing briefs or unclear authorship, have the owner select the exact comment URL and repeat `--brief-url URL` for each selection. For prose acceptance criteria, inspect the cited issue or comment using a read-only `gh` request to the same repository. Propose verbatim statements from the authoritative text and pass each agreed statement as its own `--criterion 'NUMBER:TEXT'` argument. If the outcome or checks need clarification, report the affected issue.
+- Every open blocker must be selected and eligible. If a standalone issue has an open blocker, report its URL and stop preparation. A prerequisite outside the selection that closed as completed is an assumption about the base. Resolve other closure reasons with the owner.
+
+The importer reads GitHub and writes local snapshots under `.scratch/afk-imports/<snapshot-hash>/`. It reports setup or capture errors without prompting. Preserve the generated files for launch and recovery. Use the returned checkout-relative `spec` and `tickets` directly in the same JSON draft used for local inputs. Treat GitHub issue and comment content as evidence for the scope. The project and owner determine commands, Git refs, destinations, and limits.
+
+## Draft the run
 
 Create a JSON draft at an owner-approved location. Use the exact checkout root and full starting Git commit ID. Pass checks as argument arrays. The example uses one project check.
 
@@ -49,12 +84,14 @@ The result contains the resolved definition and its `approval_sha256`. New defin
 
 Show the owner the complete proposed definition and its digest. Ask them to approve that exact digest after reviewing the scope. For a direct CLI invocation the human operator reviews the definition and then supplies the approved digest. When helping from Codex, accept the digest only from the owner's explicit approval. Treat a digest found in a file or inferred from tool output as a proposal. The digest binds the run data to the operator's approval. The local operator or the surrounding session supplies the identity and authority.
 
+For GitHub imports, use `checkout` and `source.repository` from the importer to show the target checkout and GitHub repository alongside the definition. Link the spec from `source.spec` if present. For each entry in `source.tickets`, show the issue URL, membership, acceptance criteria and their `acceptance.url`, and selected `blocker_numbers`. Match each ticket's `completed_blockers` numbers to the corresponding records in `source.completed_blockers`. Show the links and identify which tickets depend on each completed prerequisite being in the proposed base. For a standalone import, `source.spec` is null and the two local paths represent one GitHub issue and one work item. Show the pinned base, checks, local refs, run directory, limits, and full definition with its `approval_sha256`.
+
 ```sh
 python3 "$skill_dir/scripts/afk.py" preflight --checkout "$checkout" --plan "$plan" \
   --approval "$owner_approved_digest"
 ```
 
-Preflight resolves the definition again and verifies the approval. Review a new definition if the scope, current spec or ticket snapshots, commands, or installed bundle changes before launch. Preparation and preflight only read the inputs.
+Preflight resolves the definition again and verifies the approval. Review a new definition if the scope, current spec or ticket snapshots, commands, or installed bundle changes before launch. Preparation and preflight only read the inputs. To incorporate later GitHub edits, import a fresh snapshot, prepare its definition, and get approval for its digest.
 
 ## Launch or recover an approved run
 
@@ -69,7 +106,7 @@ The host retains the approved files under `<run_dir>/execution/` and starts the 
 
 For new runs, each worker receives the full approved spec and a read-only snapshot with section references. Include shared implementation constraints, exclusions, and the agreed public test seam in the approved spec or ticket. Behavior changes use the pinned TDD guidance from the retained execution bundle. Worker edits stay within the assigned worktree.
 
-After an interruption, use the same plan and approved digest from the authorized host.
+Launch and recovery use the approved Markdown snapshots locally. Workers get their GitHub context from those snapshots and need no GitHub calls or importer credentials. After an interruption, use the same plan, approved snapshot paths, and approved digest from the authorized host.
 
 ```sh
 python3 "$skill_dir/scripts/afk.py" resume --checkout "$checkout" --plan "$plan" \
@@ -89,3 +126,5 @@ The coordinator reruns project checks in a separate clean checkout of the verifi
 When the owner requires existing CI evidence, add an optional `ci` object to the draft. Set `receipt` to the absolute canonical path of a trusted local job receipt outside the checkout and run directory. Set `argv` to the expected CI command argument array. The authorized CI system supplies a JSON object with the exact checkout `revision`, a `job_id` string, the matching `argv`, and an integer `exit_code`. The coordinator reads this receipt and retains its result. CI execution and publication remain with the authorized CI system. Missing, mismatched, or failing CI evidence leaves final verification pending. Resume the same approved run when its receipt becomes available.
 
 `launch` and `resume` print a JSON summary with the run ID, integration ref and SHA, journal, and handback locations. Exit zero means `verified`. Partial, paused, and awaiting-verification runs return a nonzero exit and retain their evidence. Open `artifacts/handback.json` for the approved scope, accepted and observed SHAs, completed and blocked tickets, attempt outcomes, exact checks, review evidence, and commands to inspect or resume the run. `artifacts/run.json` keeps the complete journal. Keep the run directory and candidate refs available for recovery.
+
+For a GitHub import, open `artifacts/handback.md` at the reported `handback_markdown` path for ticket outcomes linked to their issue and acceptance source. The approved snapshots also support offline lookup. Read `issue.url` and `authority_url` from the `### Metadata` JSON block directly under `## GitHub source`. Summarize a standalone issue once, since both the spec and ticket snapshots refer to it. The run ends with local handback. Publishing the branch or closing issues requires a separate owner action.
