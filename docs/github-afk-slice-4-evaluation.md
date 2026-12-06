@@ -1,6 +1,6 @@
 # Live GitHub AFK evaluation
 
-Slice 4 is pending live verification. The installed-workflow replay used recorded GitHub responses and verifies an earlier slice. Record live results here only after collecting the evidence below. [Slice 4 acceptance](github-afk-implementation-plan.md#slice-4-handoff) · [Installed-workflow replay](github-afk-slice-3-evaluation.md)
+Slice 4 passed all three live cases and both offline gates. [Live results](#live-results) · [Slice 4 acceptance](github-afk-implementation-plan.md#slice-4-handoff) · [Slice 3 installed-workflow replay](github-afk-slice-3-evaluation.md)
 
 ## Confirm the tracker inputs
 
@@ -141,7 +141,7 @@ python3 "$tracker" compare --before "$case_dir/before" --after "$case_dir/after"
 
 ## Verify the integration
 
-A successful case has launch exit zero and a verified handback. Resolve the integration SHA from the local ref. Run the independent case check, which derives results from disposable checkouts of the recorded revisions.
+A successful case has exit zero from launch or recovery with the same approved digest, followed by a verified handback. Resolve the integration SHA from the local ref. Run the independent case check, which derives results from disposable checkouts of the recorded revisions.
 
 ```bash
 verified_sha=$(git -C "$checkout" rev-parse "$integration_ref")
@@ -185,6 +185,39 @@ printf '%s\n' "$sop_status" > "$evidence_root/sop-check-exit.txt"
 test "$unit_status" = 0 && test "$sop_status" = 0
 ```
 
-## Record results and hand off
+## Live results
 
-Add the live source links and IDs, run digests and SHAs, dependency order, check and review outcomes, tracker comparison, and evidence locations when verified. Give any offline rehearsal its own result, with the command and the scope it exercised. Slice 4 is complete when all three live cases and both offline gates pass and their evidence is retained. Attach those results and any open decisions to the [Slice 5 handoff for repository-specific GitHub accounts](github-afk-implementation-plan.md#slice-5-handoff).
+The evaluation used a designated test account and private equipment tracker, native GitHub relationships, and the `ready-for-agent` label. Each case started from a clean copied installation of Software OS at `815ee77164babecc99db573da632dc9196da8378`, with installed tree SHA-256 `43ce6f3cf7c295db3dc98f3f303d9a6376f82f23cdf7010bea57610a41f6e09f`. The host ran Codex CLI `0.174.0` and GitHub CLI `2.106.1`.
+
+| Case | GitHub source and acceptance | Run ID | Approved SHA-256 | Base SHA | Verified integration SHA |
+| --- | --- | --- | --- | --- | --- |
+| Bug | Issue #1 | `db7974595b43424ebcadd5bc6dde4ea7` | `e59e249d747bdff2ad9c1873406ec21eee1c106c21a0752f6883c2b0de55f8e7` | `f08462e6648f8f3ba2c0816617c74cf39e9143c4` | `ba948d8c34a6da1315b95984511dfcbd6e02e5af` |
+| Refactor | Issue #2 | `63fee40f9f7b43db8ba3e79e5b55edd1` | `04ad2d536a91b170676bfc42369e98ca8ed2af925f596d9bee58e325beeff237` | `90b4238c237b971315934c2086d94df4eee89f14` | `50926be2f7bc5853d33f98b05d916d9bfdce49e6` |
+| Feature | Spec #3, and tickets #4, #5, and #6 | `303205e9988a4302a6ab771a2f6c49eb` | `14796b7467ad0d9bbc38b4f1d69ba7b9c3e23b3fe66055ff63abcc74239db6de` | `90b4238c237b971315934c2086d94df4eee89f14` | `e44e7510ba271f0f92cf23775e2610079cf23684` |
+
+All five tickets verified in one implementation attempt each. The candidate and integration checks used `/bin/sh ./ci/check.sh` and exited zero. Those checks ran six tests for #1, seven for #2, eight for #4, and ten each for #5 and #6. Fresh final checkouts passed the same command at the verified SHAs, with six, seven, and ten tests for the bug, refactor, and feature cases respectively. A separate reviewer for each case inspected its exact patch and returned `passed` with an empty blocker list. All three checkouts kept `main` at their base SHAs. The standalone handbacks link one issue and outcome each. The feature handback links the spec and all three ticket outcomes.
+
+- **Bug.** `python3 -m unittest discover -s tests -k test_due_today_and_future_loans_are_excluded` exited 1 on the seeded base and 0 on the verified SHA. At `--as-of 2026-12-05`, the base listed `2026-12-05  Due today` as overdue. The fix excluded that loan and retained `2026-12-04  Older` in the original output format.
+- **Refactor.** The stock and verified revisions both passed `sh ./ci/check.sh`. Independent CLI checks matched exact output and exit codes for empty reports, both date boundaries, and loans with the same due date in recording order. Both commands call `report_loans`, which shares `SELECT due_date, equipment_label` and `ORDER BY due_date, id`. The calls retain `due_date < ?` and `due_date BETWEEN ? AND ?` with bound date values.
+- **Feature.** The approved graph had #4 and #6 ready, with #5 blocked by #4. Dispatch and acceptance both ran in order #4 (`1eb7c5e1d147d0987f047462a0f68147983740cf`), #5 (`d9aaa51c881d9cf3ccda95e96275873fdc67c536`), and #6 (`e44e7510ba271f0f92cf23775e2610079cf23684`). The journal records #5 starting at #4's accepted commit after #4 passed integrated checks. Twelve independent CLI invocations in a clean checkout exercised counting, date filtering, invalid-date handling, and the existing report commands. The database location page and its README link also passed verification.
+
+The GitHub comparisons covered all 42 logged `gh api --hostname github.com --method GET` requests across the three imports, eight each for the standalone cases and 26 for the feature. Both captures contained the responses for every logged endpoint. All three canonical tracker diffs were empty, and the launch shims recorded zero calls to `gh` during local execution.
+
+### Recovery observed
+
+Preflight exited zero for all three approved definitions. The initial launches exited 1 before dispatch because the outer sandbox denied the native worker sandbox probe. Each run resumed with its original run ID and approved digest in a host context that permitted the runner to establish its worker and reviewer sandboxes. The refactor needed a second resume after the first reviewer encountered a macOS `xcrun` cache-write denial from the Git launcher. The second resume used the same Apple Git version through the direct Xcode binary, kept the review sandbox in place, and reran final verification at the same integrated SHA. All three final resumes exited zero.
+
+### Offline gates and retained evidence
+
+`python3 -m unittest discover -s tests` passed all 121 tests. `python3 scripts/evaluate_sop.py check` exited zero and reported the expected fixture graph, with filtered count depending on total count and database documentation ready independently. The offline logs identify Python `3.9.6`.
+
+The development archive retains the original evaluation records.
+
+## Slice 5 handoff
+
+Use the three verified cases as the live regression baseline for guided authentication and repository-specific credential selection. Preserve read-only import, approval bound to the captured bytes, and offline execution from the approved snapshot when adding account selection. [Slice 5 implementation plan](github-afk-implementation-plan.md#slice-5-handoff)
+
+### Follow-up discussion
+
+- Explore notifying the developer and asking for steering as a run approaches its attempt or runtime limits. Include useful progress and recovery context in the notification, especially for longer refactors.
+- Explore explicit AFK worker and reviewer model and reasoning effort settings that can be chosen independently of the initiating chat. Decide how those settings should appear in the approval and run record.
