@@ -378,6 +378,8 @@ For every gap, record supporting sources and exact upstream paths, current capab
 
 V3 passed the installed Codex pilot for approved execution in one local checkout. The coordinator serializes integration, reconciles a landed ticket after interruption, and records independent checks and review against the integrated revision. [V3 release evaluation](docs/v3-release-evaluation.md) · [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
 
+The next approved milestone makes Software OS responsible for routing upstream skills into verifiable SOPs. Its tracker covers shared tickets for supervised and bounded AFK delivery, pinned dependencies, and evaluation of each stage and the complete procedure. [SOP integration plan and progress tracker](docs/sop-integration-plan.md)
+
 For v1, use the project's authoritative docs and tracker, with local Markdown as the fallback. Routine work can proceed within the request. Return consequential product or architecture choices to the owner. The default handback is verified local changes, with commits following project convention.
 
 Codex enrollment and refresh use the bundled, versioned template. Repeating either operation at the same revision preserves the managed file. The short section delegates development guidance to the shared skill. Enrollment for any additional host needs evidence of how it loads repository instructions.
