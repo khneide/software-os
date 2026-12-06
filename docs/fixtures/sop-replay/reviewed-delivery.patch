@@ -1,0 +1,84 @@
+diff --git a/README.md b/README.md
+index 773320c..80bb151 100644
+--- a/README.md
++++ b/README.md
+@@ -14 +14 @@ python3 -c 'import sqlite3; print(sqlite3.sqlite_version)'
+-Run the commands from the repository root so they use the same `loans.sqlite3` file. The CLI creates the database on first use, and Git ignores it.
++Run the commands from the repository root. See [Database location](docs/database-location.md) for details on how commands share loan records.
+@@ -17,0 +18,2 @@ python3 -m equipment add "Folding table" --due 2026-12-05
++python3 -m equipment count
++python3 -m equipment count --as-of 2026-12-06
+@@ -25,0 +28,2 @@ The `due-soon` report includes loans due on `--as-of` through that date plus `--
++`count` prints the total number of recorded loans. With `--as-of`, it prints the number of loans due before that date.
++
+diff --git a/docs/database-location.md b/docs/database-location.md
+new file mode 100644
+index 0000000..75f800b
+--- /dev/null
++++ b/docs/database-location.md
+@@ -0,0 +1,5 @@
++# Database location
++
++The equipment CLI creates a SQLite database named `loans.sqlite3` in its current working directory the first time you run a command that reads or records loans. Git ignores the database file.
++
++Run the [documented commands](../README.md#setup-and-use) from the repository root so they all use the same `loans.sqlite3` file. If you run the CLI from another working directory, it uses the file in that directory and creates it if needed.
+diff --git a/equipment.py b/equipment.py
+index 2a00acd..b010cdf 100644
+--- a/equipment.py
++++ b/equipment.py
+@@ -52,0 +53,2 @@ def main():
++    count = commands.add_parser("count", help="Count all recorded loans or only overdue loans")
++    count.add_argument("--as-of", type=calendar_date, metavar="YYYY-MM-DD")
+@@ -70,0 +73,9 @@ def main():
++            elif args.command == "count":
++                if args.as_of is None:
++                    result = database.execute("SELECT COUNT(*) FROM loans")
++                else:
++                    result = database.execute(
++                        "SELECT COUNT(*) FROM loans WHERE due_date < ?",
++                        (args.as_of,),
++                    )
++                (loan_count,) = result.fetchone()
+@@ -97,0 +109,2 @@ def main():
++    elif args.command == "count":
++        print(loan_count)
+diff --git a/tests/test_equipment.py b/tests/test_equipment.py
+index 89fd7b2..ce999b0 100644
+--- a/tests/test_equipment.py
++++ b/tests/test_equipment.py
+@@ -29,0 +30,35 @@ class EquipmentCLITest(unittest.TestCase):
++    def test_count_reports_zero_for_an_empty_database(self):
++        result = self.run_cli("count", check=False)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(result.stdout, "0\n")
++
++    def test_count_includes_each_recorded_loan_across_due_dates(self):
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Projector", "--due", "2027-07-01")
++
++        result = self.run_cli("count", check=False)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(result.stdout, "3\n")
++
++    def test_count_with_a_report_date_counts_only_overdue_loans(self):
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Folding table", "--due", "2026-12-05")
++        self.run_cli("add", "Projector", "--due", "2026-12-06")
++
++        for report_date, expected in (("2026-12-05", "2\n"), ("2026-12-04", "0\n")):
++            with self.subTest(report_date=report_date):
++                result = self.run_cli("count", "--as-of", report_date, check=False)
++                self.assertEqual(result.returncode, 0, result.stderr)
++                self.assertEqual(result.stdout, expected)
++
++    def test_count_rejects_invalid_report_dates(self):
++        for report_date in ("20261205", "2026-02-29"):
++            with self.subTest(report_date=report_date):
++                result = self.run_cli("count", "--as-of", report_date, check=False)
++                self.assertEqual(result.returncode, 2)
++                self.assertIn("usage:", result.stderr)
++                self.assertIn("use a valid date in YYYY-MM-DD format", result.stderr)
++                self.assertEqual(result.stdout, "")
++

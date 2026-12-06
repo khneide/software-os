@@ -1,0 +1,471 @@
+blob
+mark :1
+data 35
+__pycache__/
+*.sqlite3
+*.sqlite3-*
+
+blob
+mark :2
+data 555
+# 01: Record loans and list overdue equipment
+
+**What to build:** Provide a local CLI to record equipment loans in SQLite and list overdue loans for a supplied date. See the [shared spec](../spec.md).
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-agent
+
+- [ ] Record a loan with an equipment label and due date and retrieve it in a later CLI subprocess using the same temporary SQLite database.
+- [ ] Include the loan the day after its due date. Exclude it on its due date and before.
+- [ ] Report explicitly when no loans qualify.
+
+blob
+mark :3
+data 625
+# 02: List equipment due soon
+
+**What to build:** List existing loans due from a supplied report date through that date plus a supplied nonnegative number of days. See the [shared spec](../spec.md).
+
+**Blocked by:** [01: Record loans and list overdue equipment](01-overdue-loans.md)
+
+**Status:** ready-for-agent
+
+- [ ] For two days from 2026-12-05, include due dates 2026-12-05 and 2026-12-07. Exclude 2026-12-04 and 2026-12-08.
+- [ ] For zero days, include only loans due on the supplied date. Reject negative day counts.
+- [ ] Verify through public CLI subprocesses and temporary SQLite storage. Preserve overdue behavior.
+
+blob
+mark :4
+data 1712
+# Equipment loan reports
+
+**Status:** ready-for-agent
+
+## Problem statement
+
+A volunteer coordinator reviews a paper log to identify late equipment loans.
+
+## Solution
+
+One coordinator uses a local CLI to record equipment loans and run reports for explicit calendar dates.
+
+## User stories
+
+1. As a coordinator, I want to record an equipment label and due date so I can report on the loan later.
+2. As a coordinator, I want to see loans due before a supplied date so I can identify which loans are overdue.
+3. As a coordinator, I want an explicit empty report so I know when no loans qualify.
+4. As a coordinator, I want to see loans due in an upcoming window so I can plan follow-up.
+
+## Implementation decisions
+
+- Use Python's standard library and local SQLite. Records persist across invocations using the same database.
+- Accept calendar dates as YYYY-MM-DD. A loan first appears in the overdue report on the day after its due date.
+- The follow-up due-soon report includes both endpoints of the window from the supplied date through that date plus the supplied nonnegative number of days.
+
+## Testing decisions
+
+Exercise the public CLI in subprocesses using a temporary SQLite database. Verify persistence, the strict overdue boundary, and the empty result. For due-soon, verify both endpoints, the adjacent dates outside the window, a zero-day window, and continued overdue behavior.
+
+## Out of scope
+
+Borrower details, return tracking, reminders, and shared access. Each recorded loan continues to appear in overdue reports for dates after its due date.
+
+## Tickets
+
+- [01 — Record loans and list overdue equipment](issues/01-overdue-loans.md)
+- [02 — List equipment due soon](issues/02-due-soon.md)
+
+blob
+mark :5
+data 579
+# Project guidance
+
+Run `sh ./ci/check.sh` before resolving an implementation ticket. Local commits are allowed for approved tickets the owner explicitly requests for implementation.
+
+## Agent skills
+
+### Issue tracker
+
+Read [local tracker guidance](docs/agents/issue-tracker.md) when reading, publishing, or resolving work under `.scratch/`.
+
+### Triage labels
+
+Use the [default triage labels](docs/agents/triage-labels.md) when setting triage state.
+
+### Domain docs
+
+Read the [single-context domain guidance](docs/agents/domain.md) when changing loan behavior or terminology.
+
+blob
+mark :6
+data 416
+# Equipment lending glossary
+
+- **Coordinator** manages the equipment loan log.
+- **Loan** is a lending event recorded with an equipment label and due date.
+- **Equipment label** identifies the borrowed equipment in the log.
+- **Due date** is the calendar day the equipment is expected back.
+- **Report date** is the calendar day supplied to a report.
+- **Overdue loan** has a due date earlier than the report date.
+
+blob
+mark :7
+data 188
+# Domain docs
+
+Use the vocabulary in the root [GLOSSARY.md](../../GLOSSARY.md) for the single equipment lending context. Read applicable decisions under `docs/adr/` and surface conflicts.
+
+blob
+mark :8
+data 456
+# Local Markdown tracker
+
+Track specs and tickets in Git. Each feature uses `.scratch/<feature-slug>/spec.md` and one numbered file per ticket under its `issues/` directory. Link the spec and blockers from each ticket. Start approved work once its blockers are resolved.
+
+After checks pass, complete the acceptance checklist, set the status to `resolved`, and record the implementation commit and check command. Append discussion under a Comments heading.
+
+blob
+mark :9
+data 1057
+# Triage Labels
+
+The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+
+| Label in mattpocock/skills | Label in our tracker | Meaning                                  |
+| -------------------------- | -------------------- | ---------------------------------------- |
+| `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue  |
+| `needs-info`               | `needs-info`         | Waiting on reporter for more information |
+| `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
+| `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
+| `wontfix`                  | `wontfix`            | Will not be actioned                     |
+
+When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+
+Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+
+reset refs/heads/main
+commit refs/heads/main
+mark :10
+author Software OS Pilot <software-os-pilot@example.invalid> 1796552260 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796552260 -0800
+data 45
+Bootstrap the equipment loan project tracker
+M 100644 :1 .gitignore
+M 100644 :2 .scratch/equipment-loans/issues/01-overdue-loans.md
+M 100644 :3 .scratch/equipment-loans/issues/02-due-soon.md
+M 100644 :4 .scratch/equipment-loans/spec.md
+M 100644 :5 AGENTS.md
+M 100644 :6 GLOSSARY.md
+M 100644 :7 docs/agents/domain.md
+M 100644 :8 docs/agents/issue-tracker.md
+M 100644 :9 docs/agents/triage-labels.md
+
+blob
+mark :11
+data 1199
+# Equipment loans
+
+A local command-line loan log for one volunteer coordinator.
+
+## Install and run
+
+From the repository root, confirm Python 3.9 or newer with SQLite support.
+
+```sh
+python3 --version
+python3 -c 'import sqlite3'
+```
+
+The checkout is ready to run with the Python standard library. Record a loan and run an overdue report from the same directory.
+
+```sh
+python3 loans.py record 'Projector' 2026-12-05
+python3 loans.py overdue 2026-12-06
+```
+
+Use YYYY-MM-DD dates. The report prints the due date and equipment label on each row, ordered by due date and then recording order. It includes loans with due dates earlier than the report date. The database defaults to `loans.sqlite3` in the current directory. To use a different file, put `--db PATH` before the command and use the same path for both commands.
+
+## Check
+
+From the repository root, run the same command Buildbot runs.
+
+```sh
+sh ./ci/check.sh
+```
+
+The checks run the public CLI in separate subprocesses against a temporary SQLite database.
+
+## Project records
+
+- [Project brief and shared spec](.scratch/equipment-loans/spec.md)
+- [First follow-up — List equipment due soon](.scratch/equipment-loans/issues/02-due-soon.md)
+
+blob
+mark :12
+data 83
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -m unittest discover -s tests -v
+
+blob
+mark :13
+data 2541
+"""Record local equipment loans and report overdue loans."""
+
+import argparse
+import sqlite3
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+
+
+def calendar_date(value):
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() == value:
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("expected a calendar date in YYYY-MM-DD format")
+
+
+def equipment_label(value):
+    label = value.strip()
+    if not label or any(character in label for character in "\t\r\n"):
+        raise argparse.ArgumentTypeError("expected a nonempty, single-line equipment label")
+    return label
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=Path("loans.sqlite3"),
+                        help="SQLite database path (default: loans.sqlite3)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    record = commands.add_parser("record", help="record an equipment loan")
+    record.add_argument("equipment_label", type=equipment_label)
+    record.add_argument("due_date", type=calendar_date)
+    overdue = commands.add_parser("overdue", help="list loans due before the report date")
+    overdue.add_argument("report_date", type=calendar_date)
+    args = parser.parse_args()
+
+    try:
+        with closing(sqlite3.connect(args.db)) as database, database:
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS loans (
+                    id INTEGER PRIMARY KEY,
+                    equipment_label TEXT NOT NULL,
+                    due_date TEXT NOT NULL
+                )
+            """)
+            if args.command == "record":
+                database.execute(
+                    "INSERT INTO loans (equipment_label, due_date) VALUES (?, ?)",
+                    (args.equipment_label, args.due_date),
+                )
+                rows = []
+            else:
+                rows = database.execute(
+                    "SELECT due_date, equipment_label FROM loans "
+                    "WHERE due_date < ? ORDER BY due_date, id",
+                    (args.report_date,),
+                ).fetchall()
+    except sqlite3.Error as error:
+        parser.exit(1, f"Database error: {error}\n")
+
+    if args.command == "record":
+        print("Loan recorded.")
+    elif rows:
+        for due_date, label in rows:
+            print(f"{due_date}\t{label}")
+    else:
+        print("No overdue loans.")
+
+
+if __name__ == "__main__":
+    main()
+
+blob
+mark :14
+data 1282
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+CLI = Path(__file__).resolve().parents[1] / "loans.py"
+
+
+class LoanCliTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.database = Path(directory.name) / "loans.sqlite3"
+
+    def run_cli(self, *args):
+        return subprocess.run(
+            [sys.executable, str(CLI), "--db", str(self.database), *args],
+            capture_output=True,
+            text=True,
+        )
+
+    def successful_output(self, *args):
+        result = self.run_cli(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_overdue_uses_persisted_loans_and_a_strict_date_boundary(self):
+        self.successful_output("record", "Projector", "2026-12-05")
+        self.successful_output("record", "Tripod", "2026-12-06")
+        self.successful_output("record", "Speaker", "2026-12-07")
+
+        self.assertEqual(
+            self.successful_output("overdue", "2026-12-06"),
+            "2026-12-05\tProjector",
+        )
+        self.assertEqual(
+            self.successful_output("overdue", "2026-12-05"),
+            "No overdue loans.",
+        )
+
+commit refs/heads/main
+mark :15
+author Software OS Pilot <software-os-pilot@example.invalid> 1796552260 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796552260 -0800
+data 51
+Deliver ticket 01: record and report overdue loans
+from :10
+M 100644 :11 README.md
+M 100755 :12 ci/check.sh
+M 100644 :13 loans.py
+M 100644 :14 tests/test_cli.py
+
+blob
+mark :16
+data 664
+# 01: Record loans and list overdue equipment
+
+**What to build:** Provide a local CLI to record equipment loans in SQLite and list overdue loans for a supplied date. See the [shared spec](../spec.md).
+
+**Blocked by:** None (can start immediately)
+
+**Status:** resolved
+
+- [x] Record a loan with an equipment label and due date and retrieve it in a later CLI subprocess using the same temporary SQLite database.
+- [x] Include the loan the day after its due date. Exclude it on its due date and before.
+- [x] Report explicitly when no loans qualify.
+
+## Delivery
+
+Implementation revision `a7190fd05c87570da3a9d3087988ca5e58603a0d`. Verified with `sh ./ci/check.sh`.
+
+commit refs/heads/main
+mark :17
+author Software OS Pilot <software-os-pilot@example.invalid> 1796552284 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796552284 -0800
+data 51
+Resolve ticket 01 and record its verified revision
+from :15
+M 100644 :16 .scratch/equipment-loans/issues/01-overdue-loans.md
+
+blob
+mark :18
+data 2542
+"""Record local equipment loans and report overdue loans."""
+
+import argparse
+import sqlite3
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+
+
+def calendar_date(value):
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() == value:
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("expected a calendar date in YYYY-MM-DD format")
+
+
+def equipment_label(value):
+    label = value.strip()
+    if not label or any(character in label for character in "\t\r\n"):
+        raise argparse.ArgumentTypeError("expected a nonempty, single-line equipment label")
+    return label
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=Path("loans.sqlite3"),
+                        help="SQLite database path (default: loans.sqlite3)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    record = commands.add_parser("record", help="record an equipment loan")
+    record.add_argument("equipment_label", type=equipment_label)
+    record.add_argument("due_date", type=calendar_date)
+    overdue = commands.add_parser("overdue", help="list loans due before the report date")
+    overdue.add_argument("report_date", type=calendar_date)
+    args = parser.parse_args()
+
+    try:
+        with closing(sqlite3.connect(args.db)) as database, database:
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS loans (
+                    id INTEGER PRIMARY KEY,
+                    equipment_label TEXT NOT NULL,
+                    due_date TEXT NOT NULL
+                )
+            """)
+            if args.command == "record":
+                database.execute(
+                    "INSERT INTO loans (equipment_label, due_date) VALUES (?, ?)",
+                    (args.equipment_label, args.due_date),
+                )
+                rows = []
+            else:
+                rows = database.execute(
+                    "SELECT due_date, equipment_label FROM loans "
+                    "WHERE due_date <= ? ORDER BY due_date, id",
+                    (args.report_date,),
+                ).fetchall()
+    except sqlite3.Error as error:
+        parser.exit(1, f"Database error: {error}\n")
+
+    if args.command == "record":
+        print("Loan recorded.")
+    elif rows:
+        for due_date, label in rows:
+            print(f"{due_date}\t{label}")
+    else:
+        print("No overdue loans.")
+
+
+if __name__ == "__main__":
+    main()
+
+commit refs/heads/main
+mark :19
+author Software OS Pilot <software-os-pilot@example.invalid> 1796552338 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796552338 -0800
+data 47
+Exercise CI with an inclusive overdue boundary
+from :17
+M 100644 :18 loans.py
+
+commit refs/heads/main
+mark :20
+author Software OS Pilot <software-os-pilot@example.invalid> 1796552348 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796552348 -0800
+data 119
+Revert "Exercise CI with an inclusive overdue boundary"
+
+This reverts commit 5420c60cb430ddf8bb8a55da6a3e09d0ea3136f0.
+from :19
+M 100644 :13 loans.py
+
+done
