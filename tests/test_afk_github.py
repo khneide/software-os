@@ -28,7 +28,10 @@ class InstalledGithubFixture:
         self.git("remote", "add", "upstream", "https://github.com/unrelated/equipment.git")
         home = self.root / "home"
         home.mkdir()
-        self.env = {**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")}
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith(("GH_", "GITHUB_"))}
+        self.env.update(HOME=str(home), CODEX_HOME=str(home / ".codex"),
+                        XDG_CONFIG_HOME=str(home / ".config"))
         installed = subprocess.run(
             [sys.executable, ROOT / "scripts/install_codex.py"],
             cwd=self.checkout, env=self.env, capture_output=True, text=True, timeout=30,
@@ -76,8 +79,9 @@ class InstalledGithubFixture:
             cwd=self.root, env={**self.env, "AFK_TEST_GH_OVERRIDES": json.dumps(overrides or {})},
             capture_output=True, text=True, timeout=30,
         )
-        self.requests = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-        self.assertTrue(self.requests, process.stderr)
+        self.gh_commands = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.requests = [request for request in self.gh_commands
+                         if request[0] == "api" and request[5:6] != ["user"]]
         for request in self.requests:
             self.assertEqual(request[:5], ["api", "--hostname", "github.com", "--method", "GET"])
             self.assertTrue(request[5] == ENDPOINT or request[5].startswith(ENDPOINT + "/"), request)
@@ -91,6 +95,10 @@ class InstalledGithubFixture:
             self.assertEqual(self.snapshot_entries(), snapshots)
             return None
         self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue(self.requests, process.stderr)
+        self.assertIn(f"GitHub account equipment-reader (cli:equipment-reader) for {REPO}", process.stderr)
+        identity = ["api", "--hostname", "github.com", "--method", "GET", "user"]
+        self.assertLess(self.gh_commands.index(identity), self.gh_commands.index(self.requests[0]))
         return json.loads(process.stdout)
 
     def run_setup_command(self, *arguments, env=None):
@@ -273,7 +281,8 @@ class InstalledGithubImportTests(InstalledGithubFixture, unittest.TestCase):
         self.env["AFK_TEST_GH_AUTH_STATE"] = str(self.root / "gh-signed-in")
         arguments = ("--issue", f"{URL}/57")
         self.invoke(*arguments, error=[REPO, "gh auth login --hostname github.com"])
-        login = ("auth", "login", "--hostname", "github.com")
+        self.assertEqual(self.requests, [])
+        login = ("auth", "login", "--hostname", "github.com", "--web")
         self.assertEqual(self.run_setup_command("gh", *login).returncode, 0)
         self.assertEqual(json.loads(self.log.read_text().splitlines()[-1]), list(login))
         self.invoke(*arguments, overrides={f"{ENDPOINT}/issues/57": [

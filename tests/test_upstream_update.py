@@ -181,6 +181,7 @@ class UpstreamUpdateTests(unittest.TestCase):
             "import json, os, runpy, sys; entry = sys.argv[1]; sys.argv = sys.argv[1:]; "
             "sys.path.insert(0, os.path.dirname(entry)); "
             "os.execv = lambda executable, argv: sys.exit(json.dumps(argv)); "
+            "os.execve = lambda executable, argv, env: sys.exit(json.dumps(argv)); "
             "runpy.run_path(entry, run_name='__main__')"
         )
         selected = subprocess.run(

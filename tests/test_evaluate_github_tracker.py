@@ -29,9 +29,9 @@ class GitHubTrackerEvidenceTests(InstalledGithubFixture, unittest.TestCase):
         self.assertEqual(self.repo_state(), self.before)
         return result
 
-    def recapture(self):
+    def recapture(self, *args):
         self.evidence("recapture", "--skill-dir", self.skill, "--before", self.before_dir,
-                      "--output", self.after_dir)
+                      "--output", self.after_dir, *args)
 
     def check_diff(self, *extra_args, rc=0):
         self.evidence("compare", "--before", self.before_dir, "--after", self.after_dir,
@@ -104,19 +104,45 @@ class GitHubTrackerEvidenceTests(InstalledGithubFixture, unittest.TestCase):
         self.recapture()
         self.assertEqual(self.check_diff(), "")
         calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-        self.assertFalse(any("/dependencies/" in call[5] or call[5].endswith("/sub_issues") for call in calls))
+        self.assertFalse(any("/dependencies/" in call[5] or call[5].endswith("/sub_issues") for call in calls
+                             if call[0] == "api"))
 
     def test_logs_actual_importer_requests(self):
         request_log = self.root / "import-requests.jsonl"
         result = self.evidence("import", "--skill-dir", self.skill, "--log", request_log, "--",
                                "--checkout", self.checkout, "--issue", f"{URL}/57")
         self.assertEqual(json.loads(result.stdout)["source"]["tickets"][0]["id"], 9057)
-        self.assertEqual(request_log.read_bytes(), self.log.read_bytes())
         calls = [json.loads(line) for line in request_log.read_text(encoding="utf-8").splitlines()]
+        actual = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(calls, actual[3:])
+        self.assertEqual([call[:2] for call in actual[:3]], [["auth", "status"], ["auth", "token"],
+                                                           ["api", "--hostname"]])
+        self.assertEqual(actual[2][-1], "user")
         self.assertEqual(len(calls), 8)
         for call in calls:
             self.assertEqual(call[:5], ["api", "--hostname", "github.com", "--method", "GET"])
             self.assertTrue(call[5] == ENDPOINT or call[5].startswith(ENDPOINT + "/"))
+
+    def test_capture_and_import_use_the_same_explicit_connection_without_leaking_it(self):
+        identity_log = self.root / "identity.jsonl"
+        request_log = self.root / "import-requests.jsonl"
+        token = "fixture-pat-personal-readonly-464b"
+        self.env.update(GITHUB_TOKEN=token, AFK_TEST_GH_LOGINS="equipment-reader,personal-reader",
+                        AFK_TEST_GH_IDENTITY_LOG=str(identity_log))
+        selection = ("--connection", "cli:personal-reader", "--ignore-environment")
+        capture = self.evidence("capture", "--skill-dir", self.skill, "--output", self.before_dir,
+                                "--issue", f"{URL}/57", *selection)
+        self.assertIn(f"personal-reader (cli:personal-reader) for {ENDPOINT.removeprefix('repos/')}", capture.stderr)
+        imported = self.evidence("import", "--skill-dir", self.skill, "--log", request_log, "--",
+                                 "--checkout", self.checkout, "--issue", f"{URL}/57", *selection)
+        self.recapture(*selection)
+        self.assertEqual(self.check_diff("--import-log", request_log), "")
+        calls = [json.loads(line) for line in identity_log.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(calls)
+        self.assertEqual({call["credential"] for call in calls}, {"cli:personal-reader"})
+        self.assertNotIn(token, capture.stdout + capture.stderr + imported.stdout + imported.stderr)
+        for path in [request_log, *self.before_dir.iterdir(), *self.after_dir.iterdir()]:
+            self.assertNotIn(token, path.read_text(encoding="utf-8"))
 
     def test_compares_capture_coverage_for_logged_requests(self):
         self.evidence("capture", "--skill-dir", self.skill, "--output", self.before_dir,

@@ -16,6 +16,15 @@ sys.path.insert(0, str(github.ROOT / "scripts"))
 import evaluate_sop as pilot
 
 
+INHERITED_CREDENTIALS = {
+    "GH_TOKEN": "fixture-offline-gh-token-046e",
+    "GITHUB_TOKEN": "fixture-offline-github-token-953c",
+    "GH_ENTERPRISE_TOKEN": "fixture-offline-gh-enterprise-token-dd8f",
+    "GITHUB_ENTERPRISE_TOKEN": "fixture-offline-github-enterprise-token-2591",
+    "GH_DEBUG": "api",
+}
+
+
 class InstalledGithubWorkflowTests(github.InstalledGithubFixture, unittest.TestCase):
     def seed_checkout(self):
         self.git("init", "-q", "--object-format=sha1", "-b", "main")
@@ -61,6 +70,9 @@ class InstalledGithubWorkflowTests(github.InstalledGithubFixture, unittest.TestC
         # Interrupt the installed coordinator only after real Git succeeds at its
         # first conditional integration update. Initialization uses --create-reflog.
         git.write_text('''#!/bin/sh
+if [ -n "${GH_TOKEN-}${GITHUB_TOKEN-}${GH_ENTERPRISE_TOKEN-}${GITHUB_ENTERPRISE_TOKEN-}${GH_DEBUG-}" ]; then
+  exit 99
+fi
 case " $* " in
   *" update-ref --no-deref $AFK_TEST_INTERRUPT_REF "*)
     "$AFK_TEST_REAL_GIT" "$@" || exit "$?"
@@ -75,8 +87,8 @@ esac
                            f"Path({str(self.offline_log)!r}).touch()\nraise SystemExit(1)\n")
         self.env = {key: value for key, value in self.env.items()
                     if not key.startswith(("GH_", "GITHUB_", "AFK_TEST_GH_"))}
-        self.env.update(AFK_TEST_REAL_GIT=shutil.which("git"), AFK_TEST_EQUIPMENT_EDITS=str(self.root),
-                        AFK_TEST_INTERRUPT_REF="")
+        self.env.update(INHERITED_CREDENTIALS, AFK_TEST_REAL_GIT=shutil.which("git"),
+                        AFK_TEST_EQUIPMENT_EDITS=str(self.root), AFK_TEST_INTERRUPT_REF="")
 
     def run_afk(self, action, *args, rc=0, error=None, interrupt=False, reader=None):
         result = subprocess.run(
@@ -211,6 +223,12 @@ esac
             self.assertIn(source["acceptance"]["url"], line)
             self.assertIn(ticket["accepted_commit"], line)
         self.assertEqual(self.log.read_bytes(), original_requests)
+        for location in (self.run_dir / "artifacts", self.imports):
+            for artifact in location.rglob("*"):
+                if artifact.is_file() and not artifact.is_symlink():
+                    contents = artifact.read_bytes()
+                    self.assertNotIn(b"fixture-offline-", contents, str(artifact))
+                    self.assertNotIn(b"fixture-cli-equipment-reader-82d5", contents, str(artifact))
 
     def test_copied_install_recovers_the_equipment_local_markdown_pilot_without_gh(self):
         self.offline()

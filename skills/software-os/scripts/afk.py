@@ -37,6 +37,13 @@ class PreflightError(Exception):
     """The run needs a decision or correction from the owner."""
 
 
+def offline_environment():
+    github_credentials = {
+        "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG",
+    }
+    return {key: value for key, value in os.environ.items() if key not in github_credentials}
+
+
 def unique_fields(pairs):
     fields = {}
     for name, value in pairs:
@@ -66,7 +73,7 @@ def require_string(value, description):
 
 def git(checkout, *arguments, isolated=False):
     # Resolve the approved checkout independently of caller-supplied Git overrides.
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment = {key: value for key, value in offline_environment().items() if not key.startswith("GIT_")}
     environment["GIT_NO_LAZY_FETCH"] = "1"
     if isolated:
         environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
@@ -540,11 +547,12 @@ def execute(args):
         definition = state["definition"]
         entry = verify(definition) if definition["schema_version"] == 2 else current
     if entry != current:
-        os.environ["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(Path(__file__).absolute())
-        os.execv(sys.executable, [
+        environment = offline_environment()
+        environment["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(Path(__file__).absolute())
+        os.execve(sys.executable, [
             sys.executable, "-E", "-S", "-B", str(entry), args.action,
             "--checkout", args.checkout, "--plan", str(args.plan), "--approval", args.approval,
-        ])
+        ], environment)
 
     from afk_coordinator import CoordinationError, launch
     from afk_handback import write_handback

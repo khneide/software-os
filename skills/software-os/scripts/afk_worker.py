@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from afk import COMMIT_ID, HEADING, PreflightError, definition_digest, git, require_base
+from afk import COMMIT_ID, HEADING, PreflightError, definition_digest, git, offline_environment, require_base
 
 
 PROFILE = "software-os-afk"
@@ -392,7 +392,7 @@ class CodexAdapter:
 
         outcome = run_process(
             argv, attempt.worktree, trace, errors, deadline,
-            env={**os.environ, "TMPDIR": str(attempt.scratch)}, input_path=prompt, on_start=started,
+            env={**offline_environment(), "TMPDIR": str(attempt.scratch)}, input_path=prompt, on_start=started,
         )
         receipt.update(outcome, finished_at=time.time())
         if trace.is_file():

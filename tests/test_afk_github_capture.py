@@ -30,6 +30,11 @@ with log.open("a") as stream:
     print(json.dumps(args), file=stream)
 if os.environ.get("GH_PROMPT_DISABLED") != "1":
     sys.exit("gh prompts must be disabled")
+if os.environ.get("GH_TOKEN") != "fixture-capture-token-4f92":
+    sys.exit("missing expected operation credential")
+if args[5] == "user":
+    print(json.dumps({"login": "equipment-reader"}))
+    sys.exit(0)
 options = json.loads((directory / "responses.json").read_text()).get(args[5], [])
 visit = sum(previous[5] == args[5] for previous in calls)
 if not options:
@@ -78,9 +83,14 @@ class GitHubCaptureTests(unittest.TestCase):
         fake = self.directory / "gh"
         fake.write_text(f"#!{sys.executable}\n{FAKE_GH}")
         fake.chmod(0o755)
-        environment = patch.dict(os.environ, PATH=str(self.directory), AFK_GH_RECORDINGS=str(self.directory))
+        environment = patch.dict(os.environ, {
+            "PATH": str(self.directory), "AFK_GH_RECORDINGS": str(self.directory),
+            "HOME": str(self.directory), "XDG_CONFIG_HOME": str(self.directory),
+            "GH_TOKEN": "fixture-capture-token-4f92",
+        })
         environment.start()
         self.addCleanup(environment.stop)
+        os.environ.pop("GITHUB_TOKEN", None)
         self.responses = {}
         self.record("", {"id": 123, "full_name": REPO, "html_url": REPO_URL})
         self.record_issue(57)
@@ -102,7 +112,8 @@ class GitHubCaptureTests(unittest.TestCase):
 
     def calls(self):
         log = self.directory / "calls.jsonl"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        return [request for request in requests if request[5:6] != ["user"]]
 
     def test_standalone_reads_only_the_explicit_repo_and_paginates(self):
         self.record_issue(57, comments=2)
@@ -181,9 +192,9 @@ class GitHubCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(GitHubImportError, "gh.*missing.*gh --version"):
             self.capture()
 
-    def test_sign_in_failure_gives_setup_guidance(self):
+    def test_expired_connection_during_capture_gives_setup_guidance(self):
         self.error("", "gh: To get started, run gh auth login")
-        with self.assertRaisesRegex(GitHubImportError, "gh auth login --hostname github.com"):
+        with self.assertRaisesRegex(GitHubImportError, "equipment-reader.*Reconnect the chosen"):
             self.capture()
 
     def test_denied_blocker_read_reports_the_url(self):

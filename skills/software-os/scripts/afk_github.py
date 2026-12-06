@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -16,7 +15,6 @@ ISSUE_URL = re.compile(
     re.IGNORECASE,
 )
 MAX_CAPTURE_PASSES = 4
-GH_TIMEOUT_SECONDS = 60
 
 
 class GitHubImportError(Exception):
@@ -50,7 +48,7 @@ def _positive_integer(value):
     return type(value) is int and value > 0
 
 
-def _read_error(url, endpoint, stderr, paginated):
+def _read_error(url, endpoint, stderr, paginated, operation):
     detail = stderr.lower()
     http = re.search(r"\bhttp[ /:]*(\d{3})\b", detail)
     status = http[1] if http else None
@@ -61,12 +59,13 @@ def _read_error(url, endpoint, stderr, paginated):
         "gh auth login", "bad credentials", "authentication required", "requires authentication",
     )):
         return GitHubImportError(
-            f"GitHub sign-in is required to read {target}. Run gh auth login --hostname github.com."
+            f"GitHub sign-in for {operation.login} ({operation.reference}) failed reading {target}. "
+            "Reconnect the chosen GitHub credential or select another connection and retry."
         )
     if status in {"403", "404", "451"}:
         return GitHubImportError(
             f"GitHub denied or could not find {target} (HTTP {status}). "
-            "Verify the issue URL and the signed-in account's read access."
+            f"Verify the issue URL and Issues read access for {operation.login} on {operation.repository}."
         )
     if "unknown flag: --slurp" in detail:
         return GitHubImportError("Upgrade GitHub CLI to a version that supports gh api --paginate --slurp.")
@@ -76,40 +75,31 @@ def _read_error(url, endpoint, stderr, paginated):
 
 
 class _GitHub:
-    def __init__(self, owner, repo):
+    def __init__(self, owner, repo, operation):
         self.name = f"{owner}/{repo}"
         self.url = f"https://github.com/{self.name}"
         self.endpoint = f"repos/{self.name}"
+        self.operation = operation
 
     def _get(self, suffix, *, paginated=False):
+        from github_connection import ConnectionError
+
         endpoint = f"{self.endpoint}{suffix}"
         issue_match = re.match(r"/issues/([1-9][0-9]*)(?:/|$)", suffix)
         url = self.issue_url(issue_match[1]) if issue_match else self.url
-        command = ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint]
+        command = ["api", "--hostname", "github.com", "--method", "GET", endpoint]
         if paginated:
             command.extend(["--paginate", "--slurp"])
-        environment = {
-            **os.environ,
-            "GH_PROMPT_DISABLED": "1",
-            "GH_NO_UPDATE_NOTIFIER": "1",
-            "GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",
-        }
         try:
-            result = subprocess.run(
-                command, capture_output=True, stdin=subprocess.DEVNULL, env=environment,
-                encoding="utf-8", errors="replace", timeout=GH_TIMEOUT_SECONDS,
-            )
-        except FileNotFoundError as error:
-            raise GitHubImportError(
-                "GitHub CLI (gh) is missing. Install it from https://cli.github.com/ "
-                "and verify gh --version."
-            ) from error
+            result = self.operation.run(command)
+        except ConnectionError as error:
+            raise GitHubImportError(str(error)) from error
         except subprocess.TimeoutExpired as error:
             raise GitHubImportError(f"GitHub read timed out for {url} ({endpoint}). Check connectivity and retry.") from error
         except OSError as error:
             raise GitHubImportError(f"Could not run GitHub CLI: {error.strerror}.") from error
         if result.returncode:
-            raise _read_error(url, endpoint, result.stderr, paginated)
+            raise _read_error(url, endpoint, result.stderr, paginated, self.operation)
         try:
             return json.loads(result.stdout)
         except ValueError as error:
@@ -345,12 +335,15 @@ def _changes(before, after):
     return affected
 
 
-def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=None):
+def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=None,
+            connection=None, remember_connection=False, ignore_environment=False, on_connection=None):
     """Read a standalone issue or a spec and explicit selection, then confirm the source stayed stable.
 
     Explicit text-backed mode skips native relationship endpoints. The optional
     text_blockers reader supplies same-repo numbers declared in each ticket body.
     """
+    from github_connection import ConnectionError, resolve
+
     owner, repo, number = parse_issue_url(issue_url)
     if ticket_numbers is not None:
         ticket_numbers = tuple(ticket_numbers)
@@ -358,7 +351,15 @@ def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=
                 or number in ticket_numbers or len(set(ticket_numbers)) != len(ticket_numbers)):
             raise GitHubImportError("Select distinct positive ticket numbers and exclude the spec itself.")
         ticket_numbers = tuple(sorted(ticket_numbers))
-    github = _GitHub(owner, repo)
+    try:
+        operation = resolve(f"{owner}/{repo}", connection, ignore_environment=ignore_environment)
+        if remember_connection:
+            operation.require_rememberable()
+    except ConnectionError as error:
+        raise GitHubImportError(str(error)) from error
+    if on_connection is not None:
+        on_connection(operation.repository, operation.login, operation.reference)
+    github = _GitHub(owner, repo, operation)
     previous = None
     changed, incomplete = set(), set()
     for _ in range(MAX_CAPTURE_PASSES):
@@ -373,6 +374,11 @@ def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=
         if previous is not None:
             differences = _changes(previous, current)
             if not differences:
+                if remember_connection:
+                    try:
+                        operation.remember()
+                    except ConnectionError as error:
+                        raise GitHubImportError(str(error)) from error
                 return current
             changed.update(differences)
         previous = current
@@ -388,6 +394,7 @@ def main():
     from afk import PreflightError, checkout_root
     from afk_github_snapshot import publish
     from afk_github_tickets import TicketInterpretationError, interpret, text_blockers
+    from github_connection import add_selection_arguments
 
     def criterion(value):
         number, separator, statement = value.partition(":")
@@ -410,6 +417,9 @@ def main():
     parser.add_argument("--brief-url", action="append", default=[], help="Exact Agent Brief comment URL (repeatable)")
     parser.add_argument("--criterion", action="append", type=criterion, default=[],
                         help="Verbatim acceptance statement as NUMBER:TEXT (repeatable)")
+    parser.add_argument("--inspect", action="store_true",
+                        help="Read the selected issues and comments without publishing a snapshot")
+    add_selection_arguments(parser)
     args = parser.parse_args()
     if args.issue is not None and args.ticket:
         parser.error("--ticket requires --spec.")
@@ -424,9 +434,21 @@ def main():
     try:
         checkout = checkout_root(args.checkout, str(args.checkout.resolve()))
         url = args.issue if args.issue is not None else args.spec
-        source = capture(url, args.ticket, text_backed=args.text_backed, text_blockers=text_blockers)
-        result = interpret(source, ready_label=args.ready_label, brief_urls=args.brief_url, prose=prose)
-        print(json.dumps(publish(checkout, result), indent=2, sort_keys=True))
+        source = capture(
+            url, args.ticket, text_backed=args.text_backed, text_blockers=text_blockers,
+            connection=args.connection, remember_connection=args.remember_connection,
+            ignore_environment=args.ignore_environment,
+            on_connection=lambda repository, login, reference: print(
+                f"GitHub account {login} ({reference}) for {repository}",
+                file=sys.stderr, flush=True,
+            ),
+        )
+        if args.inspect:
+            result = source
+        else:
+            ready = interpret(source, ready_label=args.ready_label, brief_urls=args.brief_url, prose=prose)
+            result = publish(checkout, ready)
+        print(json.dumps(result, indent=2, sort_keys=True))
     except (GitHubImportError, TicketInterpretationError, PreflightError, OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
 

@@ -6,11 +6,11 @@ Slice 4 passed all three live cases and both offline gates. [Live results](#live
 
 Get the owner's designation of one GitHub.com test repository, the standalone bug and refactor URLs, the feature spec URL, three selected child numbers, the mapped ready label, and the relationship mode. Use open, ready work items and verify the case scope before preparing a run. The bug excludes due-today loans from the overdue report. The refactor shares the loan row projection and ordering in the two reports while preserving their different date filters. The feature uses the equipment spec and three-ticket split. Finish any authorized fixture setup before collecting the first tracker record. [Recorded bug and feature issues](../tests/fixtures/afk_github/github_responses.json) · [Equipment feature and tickets](fixtures/upstream-equipment/README.md)
 
-Run `command -v gh` on the host. If installation is needed, obtain permission for the exact install command and confirm `gh --version`. If sign-in is needed, have the owner run `gh auth login --hostname github.com`. The first capture below verifies read access to the actual repository and issues. The run also needs a signed-in native Codex CLI and a host that can enforce the installed worker and reviewer sandboxes. [Installed GitHub import and approval procedure](../skills/software-os/references/afk.md#import-github-issues)
+Use the installed connection procedure to verify the selected GitHub login and Issues read access. Use the same connection for the before capture, import, and after capture. The run also needs a signed-in native Codex CLI and a host that can enforce the installed worker and reviewer sandboxes. [GitHub connections](../skills/software-os/references/github.md) · [Installed GitHub import and approval procedure](../skills/software-os/references/afk.md#import-github-issues)
 
 ## Prepare the three cases
 
-Use Bash from the Software OS checkout containing the evaluator scripts. Run the setup once, then run the per-case commands below for each of `bug`, `refactor`, and `feature` in the same shell. Keep the evaluation directory and local checkouts at their original paths for recovery. Install the skill from a clean checkout of the revision under test. If the evaluator scripts are under development, set `AFK_INSTALL_SOURCE` to that separate clean checkout. Record the install source revision, installed skill digest, and SHA-256 of the evaluator scripts used.
+Use Bash from the Software OS checkout containing the evaluator scripts. Run the setup once, then run the per-case commands below for each of `bug`, `refactor`, and `feature` in the same shell. Keep the evaluation directory and local checkouts at their original paths for recovery. Install the skill from a clean checkout of the revision under test. If the evaluator scripts are under development, set `AFK_INSTALL_SOURCE` to a separate clean checkout that includes the GitHub connection helper. To reproduce the original Slice 4 release, use the evaluator and runbook from that revision. Record the install source revision, installed skill digest, and SHA-256 of the evaluator scripts used.
 
 ```bash
 set -eu
@@ -29,11 +29,12 @@ equipment="$evaluator_root/scripts/check_github_afk_equipment.py"
 shasum -a 256 "$tracker" "$equipment" > "$evidence_root/evaluators.sha256"
 ```
 
-Set `case_name`, `ready_label`, and the relevant URL variables from the agreed inputs. Set `total_number`, `overdue_number`, and `documentation_number` to the corresponding feature ticket numbers. Replace the empty `mode` array with `mode=(--text-backed)` for an explicitly text-backed project.
+Set `case_name`, `ready_label`, and the relevant URL variables from the agreed inputs. Set `total_number`, `overdue_number`, and `documentation_number` to the corresponding feature ticket numbers. Replace the empty `mode` array with `mode=(--text-backed)` for an explicitly text-backed project. Use the `connection` array to pass a chosen reference, for example `connection=(--connection cli:LOGIN)`, and any agreed `--ignore-environment` flag.
 
 ```bash
 mode=()
 authority=()
+connection=()
 case "$case_name" in
     bug) selection=(--issue "$bug_url") ;;
     refactor) selection=(--issue "$refactor_url") ;;
@@ -70,10 +71,10 @@ skill_dir="$checkout/.agents/skills/software-os"
 afk="$skill_dir/scripts/afk.py"
 
 python3 "$tracker" capture --skill-dir "$skill_dir" --output "$case_dir/before" \
-    "${selection[@]}" "${mode[@]}"
+    "${selection[@]}" "${mode[@]}" "${connection[@]}"
 python3 "$tracker" import --skill-dir "$skill_dir" --log "$case_dir/import-requests.jsonl" -- \
     --checkout "$checkout" --ready-label "$ready_label" "${selection[@]}" "${mode[@]}" \
-    "${authority[@]}" > "$case_dir/import.json"
+    "${connection[@]}" "${authority[@]}" > "$case_dir/import.json"
 ```
 
 If the importer needs an authority decision, resolve it with the owner. Pass any chosen `--brief-url` and agreed verbatim `--criterion NUMBER:TEXT` arguments through `authority`. If setup or edits change tracker state, take a new baseline and keep failed or superseded attempts outside the accepted case evidence. Use fresh evidence paths for a new capture or import.
@@ -130,11 +131,11 @@ printf '%s\n' "$launch_status" > "$case_dir/launch-exit.txt"
 git -C "$checkout" show-ref > "$case_dir/refs-after.txt"
 ```
 
-After handback, recapture the same tracker scope and retain its comparison. The evaluator records canonical tracker data in `tracker.json` and preserves response pages in `responses.json` after removing GitHub's transient `temp_clone_token`. Pass the import request log to check that every logged request uses an allowed GET endpoint and that both captures contain that endpoint's response. This includes prerequisite issues and paginated comments. Investigate any nonempty tracker diff. If launch is interrupted, retain its partial evidence and use the documented recovery with the same plan, approved snapshots, and approved digest. Retake the after record at the resulting handback and retain any earlier capture.
+After handback, recapture the same tracker scope and retain its comparison. The evaluator records canonical tracker data in `tracker.json` and preserves response pages in `responses.json` after removing GitHub's transient `temp_clone_token`. The import request log records the repository reads. Pass it to check that every logged request uses an allowed GET endpoint and that both captures contain that endpoint's response. This includes prerequisite issues and paginated comments. Investigate any nonempty tracker diff. If launch is interrupted, retain its partial evidence and use the documented recovery with the same plan, approved snapshots, and approved digest. Retake the after record at the resulting handback and retain any earlier capture.
 
 ```bash
 python3 "$tracker" recapture --skill-dir "$skill_dir" --before "$case_dir/before" \
-    --output "$case_dir/after"
+    --output "$case_dir/after" "${connection[@]}"
 python3 "$tracker" compare --before "$case_dir/before" --after "$case_dir/after" \
     --diff "$case_dir/tracker.diff" --import-log "$case_dir/import-requests.jsonl"
 ```

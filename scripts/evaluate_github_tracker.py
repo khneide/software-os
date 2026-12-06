@@ -15,6 +15,8 @@ import tempfile
 
 GET = ["api", "--hostname", "github.com", "--method", "GET"]
 PAGINATION = ["--paginate", "--slurp"]
+AUTH_STATUS = ["auth", "status", "--hostname", "github.com", "--json", "hosts"]
+AUTH_TOKEN = ["auth", "token", "--hostname", "github.com", "--user"]
 ENDPOINT = re.compile(
     r"repos/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+"
     r"(?:/issues/[1-9][0-9]*(/comments|/sub_issues|/dependencies/blocked_by)?)?"
@@ -93,10 +95,11 @@ def tracker_records(selection, source, extra, responses):
     })
 
 
-def capture_tracker(reader, text_blockers, selection, additional_prerequisites):
+def capture_tracker(reader, text_blockers, resolve, selection, additional_prerequisites, *,
+                    connection=None, ignore_environment=False):
     class EvidenceReader(reader._GitHub):
-        def __init__(self, owner, repo):
-            super().__init__(owner, repo)
+        def __init__(self, owner, repo, operation):
+            super().__init__(owner, repo, operation)
             self.responses = {}
 
         def _get(self, suffix, *, paginated=False):
@@ -114,10 +117,13 @@ def capture_tracker(reader, text_blockers, selection, additional_prerequisites):
             or any(type(ticket) is not int or ticket <= 0 for ticket in tickets)):
         raise reader.GitHubImportError("Select distinct positive ticket numbers and exclude the spec itself.")
 
+    operation = resolve(f"{owner}/{repo}", connection, ignore_environment=ignore_environment)
+    print(f"GitHub account {operation.login} ({operation.reference}) for {operation.repository}",
+          file=sys.stderr, flush=True)
     previous = None
     incomplete = set()
     for _ in range(reader.MAX_CAPTURE_PASSES):
-        github = EvidenceReader(owner, repo)
+        github = EvidenceReader(owner, repo, operation)
         try:
             source = reader._capture_once(github, number, tickets, selection["text_backed"], text_blockers)
             extra = {
@@ -146,12 +152,16 @@ def capture(args):
         raise ValueError(f"Evidence directory already exists: {args.output}")
     if not args.output.parent.is_dir():
         raise ValueError(f"Evidence parent directory does not exist: {args.output.parent}")
-    if not (args.skill_dir / "scripts" / "afk_github.py").is_file():
+    scripts = args.skill_dir.resolve() / "scripts"
+    if not (scripts / "afk_github.py").is_file():
         raise ValueError(f"No installed GitHub importer in {args.skill_dir}.")
+    if not (scripts / "github_connection.py").is_file():
+        raise ValueError(f"No GitHub connection helper in {args.skill_dir}. Use the evaluator from that release.")
     sys.dont_write_bytecode = True
-    sys.path.insert(0, str(args.skill_dir.resolve() / "scripts"))
+    sys.path.insert(0, str(scripts))
     import afk_github
     from afk_github_tickets import text_blockers
+    from github_connection import ConnectionError, resolve
 
     if args.command == "recapture":
         before = load_json(args.before / "tracker.json")
@@ -162,8 +172,11 @@ def capture(args):
                      "text_backed": args.text_backed}
         previous_prerequisites = []
     try:
-        tracker, raw = capture_tracker(afk_github, text_blockers, selection, previous_prerequisites)
-    except afk_github.GitHubImportError as error:
+        tracker, raw = capture_tracker(
+            afk_github, text_blockers, resolve, selection, previous_prerequisites,
+            connection=args.connection, ignore_environment=args.ignore_environment,
+        )
+    except (afk_github.GitHubImportError, ConnectionError) as error:
         raise ValueError(str(error)) from error
     args.output.mkdir()
     (args.output / "tracker.json").write_text(encode(tracker), encoding="utf-8")
@@ -209,7 +222,14 @@ def verify_import_requests(log, before, after):
 
 
 def logged_gh(executable, log, arguments):
-    # Only log structured read commands. A new option could carry sensitive data.
+    # The importer needs discovery, named credential retrieval and identity verification.
+    # None of those responses belong in the tracker request log.
+    if (arguments in (AUTH_STATUS, [*AUTH_STATUS, "--no-refresh"], [*GET, "user"])
+            or (len(arguments) == 6 and arguments[:5] == AUTH_TOKEN
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", arguments[5]))):
+        os.execv(executable, [executable, *arguments])
+
+    # Only log structured tracker reads. An unexpected option could carry sensitive data.
     valid = tracker_read(arguments)
     with Path(log).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(arguments if valid else {"blocked": True}) + "\n")
@@ -248,6 +268,8 @@ def main():
     for command in (first, again):
         command.add_argument("--skill-dir", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)
+        command.add_argument("--connection", help="Select the same GitHub connection as the import")
+        command.add_argument("--ignore-environment", action="store_true", help="Ignore inherited GitHub token variables")
         command.set_defaults(action=capture)
     route = first.add_mutually_exclusive_group(required=True)
     route.add_argument("--issue")

@@ -61,6 +61,9 @@ def review(arguments, assignment):
 
 
 def codex(arguments):
+    assert not any(name in os.environ for name in (
+        "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG",
+    ))
     assert "permissions.software-os-afk.network.enabled=false" in arguments
     worktree = Path(arguments[arguments.index("-C") + 1])
     if arguments[0] == "sandbox":

@@ -9,7 +9,7 @@ import stat
 import sys
 from tempfile import NamedTemporaryFile
 
-from afk import GITHUB_TICKET_MARKER, PreflightError, require_fields, unique_fields
+from afk import GITHUB_TICKET_MARKER, PreflightError, offline_environment, require_fields, unique_fields
 from afk_coordinator import CoordinationError, direct_ref_tip
 from afk_worker import (
     PROFILE,
@@ -123,7 +123,7 @@ class CodexReviewer(CodexAdapter):
         self.prove_read_only(worktree, scratch, artifacts, patch, coordinator.deadline)
         result = run_process(
             argv, worktree, trace, errors, coordinator.deadline, input_path=assignment,
-            env={**os.environ, "TMPDIR": str(scratch)},
+            env={**offline_environment(), "TMPDIR": str(scratch)},
         )
         review = {
             "revision": revision, "argv": argv, "assignment": str(assignment), "patch": str(patch),
