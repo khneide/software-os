@@ -1,9 +1,12 @@
 """Read a stable set of GitHub issue inputs for a local AFK run."""
 
+import argparse
 import json
 import os
 import re
 import subprocess
+import sys
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
 
@@ -378,3 +381,54 @@ def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=
         f"GitHub input changed or could not be captured consistently: {', '.join(sorted(changed))}{details}. "
         "Retry when the selected source is stable."
     )
+
+
+def main():
+    sys.dont_write_bytecode = True
+    from afk import PreflightError, checkout_root
+    from afk_github_tickets import TicketInterpretationError, interpret, text_blockers
+
+    def criterion(value):
+        number, separator, statement = value.partition(":")
+        if not separator or not re.fullmatch(r"[1-9][0-9]*", number) or not statement.strip():
+            raise argparse.ArgumentTypeError("Use NUMBER:TEXT with verbatim text from the selected issue.")
+        try:
+            return int(number), statement
+        except ValueError as error:
+            raise argparse.ArgumentTypeError("Use a valid issue number.") from error
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkout", required=True, type=Path, help="Root of the target Git checkout")
+    route = parser.add_mutually_exclusive_group(required=True)
+    route.add_argument("--issue", help="GitHub.com URL of a standalone ticket")
+    route.add_argument("--spec", help="GitHub.com URL of the parent spec")
+    parser.add_argument("--ticket", action="append", type=int, help="Selected child ticket number (repeatable)")
+    parser.add_argument("--ready-label", default="ready-for-agent", help="Project's mapped ready label")
+    parser.add_argument("--text-backed", action="store_true",
+                        help="Use issue-body relationships for trackers without native relationships")
+    parser.add_argument("--brief-url", action="append", default=[], help="Exact Agent Brief comment URL (repeatable)")
+    parser.add_argument("--criterion", action="append", type=criterion, default=[],
+                        help="Verbatim acceptance statement as NUMBER:TEXT (repeatable)")
+    args = parser.parse_args()
+    if args.issue is not None and args.ticket:
+        parser.error("--ticket requires --spec.")
+    if args.spec is not None and not args.ticket:
+        parser.error("--spec requires at least one --ticket.")
+    if not args.ready_label.strip():
+        parser.error("--ready-label must be nonempty.")
+
+    prose = {}
+    for number, statement in args.criterion:
+        prose.setdefault(number, []).append(statement)
+    try:
+        checkout = checkout_root(args.checkout, str(args.checkout.resolve()))
+        url = args.issue if args.issue is not None else args.spec
+        source = capture(url, args.ticket, text_backed=args.text_backed, text_blockers=text_blockers)
+        result = interpret(source, ready_label=args.ready_label, brief_urls=args.brief_url, prose=prose)
+        print(json.dumps({"checkout": str(checkout), **result}, indent=2, sort_keys=True))
+    except (GitHubImportError, TicketInterpretationError, PreflightError, OSError, RuntimeError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()
