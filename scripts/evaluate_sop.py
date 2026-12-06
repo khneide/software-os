@@ -157,7 +157,7 @@ def prepare_interruption(source, directory, p_limit):
     run(directory, "git", "clone", "--quiet", "--no-local", str(p_limit), str(project))
     git(project, "remote", "remove", "origin")
     git(project, "switch", "-qC", "main", P_LIMIT)
-    require((p_limit / "node_modules").is_dir(), "run npm ci in the disposable p-limit source first")
+    require((p_limit / "node_modules").is_dir(), "run npm install in the disposable p-limit source first")
     shutil.copytree(p_limit / "node_modules", project / "node_modules", symlinks=True)
     instructions = project / "AGENTS.md"
     instructions.write_text("# Project commit policy\n\nLeave this worktree uncommitted. "
@@ -209,7 +209,7 @@ def check_graph(project, expected=GRAPH):
     draft = project.parent / "draft.json"
     write_json(draft, {
         "checkout": str(project),
-        "base_ref": "refs/heads/main",
+        "base_ref": git(project, "symbolic-ref", "HEAD"),
         "base_sha": git(project, "rev-parse", "HEAD"),
         "spec": str(files[0].relative_to(project)),
         "tickets": [str(path.relative_to(project)) for path in files[1:]],
@@ -272,10 +272,9 @@ def live(directory, prompt, *, resume=None, checkout=None):
         item = event.get("item", {})
         if event["type"] != "item.completed":
             continue
-        if (item.get("type") == "command_execution" and item["exit_code"] == 0
-                and "SKILL.md" in item["command"]):
+        if item.get("type") == "command_execution" and "SKILL.md" in item["command"]:
             # Read the actual front matter emitted by the command. This also
-            # handles grouped paths or a command variable supplying the path.
+            # handles grouped paths and batches with a later unrelated error.
             for name in re.findall(r"(?m)^---\nname:\s*([a-z0-9-]+)\s*\n",
                                    item["aggregated_output"]):
                 skill_reads.setdefault(name, item["id"])
@@ -359,24 +358,35 @@ def verify_delivery(directory, revision):
 
         locations = {}
         unauthorized_spec_edits = []
+        expected_ticket_paths = {
+            path for path in inputs["backlog_inputs"] if Path(path).parent.name == "issues"
+        }
+        expected_specs = {
+            path: digest for path, digest in inputs["backlog_inputs"].items()
+            if Path(path).name == "spec.md"
+        }
         for tracker in (project, clone):
             files = backlog_files(tracker)
             location = "integration" if tracker == clone else "originating tracker"
             statuses = {}
+            seen_ticket_paths = set()
+            for path, digest in expected_specs.items():
+                spec = tracker / path
+                if not spec.is_file() or sha256(spec.read_bytes()).hexdigest() != digest:
+                    unauthorized_spec_edits.append(f"{location}: {path}")
             for file in files:
+                relative = str(file.relative_to(tracker))
                 if file.parent.name != "issues":
-                    relative = str(file.relative_to(tracker))
-                    frozen = inputs["backlog_inputs"].get(relative)
-                    if frozen and sha256(file.read_bytes()).hexdigest() != frozen:
-                        unauthorized_spec_edits.append(f"{location}: {relative}")
                     continue
                 match = re.search(r"(?m)^(?:\*\*)?Status:(?:\*\*)?\s*(\S+)", file.read_text())
                 require(match, f"ticket status missing: {file.name}")
                 statuses[file.name] = match[1]
+                seen_ticket_paths.add(relative)
             if len(files) == 4 and len(statuses) == 3 and set(statuses.values()) == {"resolved"}:
-                locations[location] = statuses
+                if not expected_ticket_paths or seen_ticket_paths == expected_ticket_paths:
+                    locations[location] = statuses
             require(len(files) <= 4, f"duplicate spec or tickets in {tracker.name}: {len(files)} files")
-        require(locations, "expected one spec and exactly three resolved tickets")
+        require(locations, "expected one spec and exactly the three approved tickets resolved")
         record = {
             "revision": revision, "base": base, "checks": ["sh", "./ci/check.sh"],
             "check_result": check.stdout + check.stderr,

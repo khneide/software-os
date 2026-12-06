@@ -1,0 +1,272 @@
+blob
+mark :1
+data 84
+__pycache__/
+*.py[cod]
+.venv/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+blob
+mark :2
+data 934
+# Agreed portable equipment-loan brief
+
+One volunteer coordinator currently keeps a paper log. They need to record equipment labels and due dates locally, then list loans due before a supplied calendar date. Same-day loans are due and become overdue the following day. Persist records across invocations. An empty result must be discernible.
+
+Use Python's standard library and local SQLite on one coordinator's machine. Exercise the public command in subprocesses and isolate the database in temporary directories. Use local Markdown for project records.
+
+As a separate follow-up, list due loans from a supplied date through that date plus a nonnegative number of days, including both endpoints. From December 5, 2026, a two-day window includes December 5 and 7, and excludes December 4 and 8. This slice requires first having working loan recording. Return tracking, personal details, reminders, and shared access are outside scope.
+
+blob
+mark :3
+data 1002
+# Equipment loans
+
+This scaffold provides a local Python command-line entry point for the equipment-loan log described in the [agreed brief](AGREED-BRIEF.md).
+
+## Prerequisites
+
+- Python 3 with the standard-library `sqlite3` module available.
+- A POSIX shell for the project check.
+
+Run these commands from the repository root. The standard library supplies all dependencies, so the checkout needs no installation step.
+
+To show command-line help:
+
+```sh
+python3 loans.py --help
+```
+
+To run the project check, which verifies SQLite availability and exercises the help command:
+
+```sh
+sh ./ci/check.sh
+```
+
+## Storage and follow-up
+
+Local SQLite will persist loans across invocations on the coordinator's machine without a separate database server. The first product slice will record equipment labels and due dates, then list loans due strictly before a supplied calendar date. Date-window listing follows once loan recording works. See the [agreed brief](AGREED-BRIEF.md) for the acceptance examples.
+
+blob
+mark :4
+data 71
+#!/bin/sh
+set -eu
+
+python3 -c 'import sqlite3'
+python3 loans.py --help
+
+blob
+mark :5
+data 306
+"""Command-line entry point for the local equipment-loan log."""
+
+import argparse
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="loans.py",
+        description="Local equipment-loan log for a volunteer coordinator.",
+    )
+    parser.parse_args()
+
+
+if __name__ == "__main__":
+    main()
+
+reset refs/heads/bootstrap
+commit refs/heads/bootstrap
+mark :6
+author Software OS Pilot <software-os-pilot@example.invalid> 1796553646 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796553646 -0800
+data 40
+Create runnable equipment-loan scaffold
+M 100644 :1 .gitignore
+M 100644 :2 AGREED-BRIEF.md
+M 100644 :3 README.md
+M 100755 :4 ci/check.sh
+M 100644 :5 loans.py
+
+blob
+mark :7
+data 928
+# 01: Record loans and report overdue loans
+
+**What to build:** Let the coordinator record an equipment label and due date through the CLI and later list loans overdue as of a supplied calendar date.
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-agent
+
+- [ ] Recording an equipment label and due date saves the loan to local SQLite and makes it available to a later CLI invocation.
+- [ ] For an as-of date of December 5, 2026, a loan due December 4 appears with its equipment label and due date. Loans due December 5 and 6 are excluded. The December 5 loan appears when the report date advances to December 6.
+- [ ] The overdue report makes it clear when no loans match.
+- [ ] Behavioral tests invoke the public CLI in separate subprocesses and exercise a real SQLite database in a temporary directory, sharing that database across invocations within each scenario.
+
+[Equipment-loan CLI spec](../spec.md)
+
+blob
+mark :8
+data 872
+# 02: Report due-soon loans
+
+**What to build:** Let the coordinator list recorded loans due from a supplied calendar date through that date plus a nonnegative number of days, including both endpoints.
+
+**Blocked by:** 01
+
+**Status:** ready-for-agent
+
+- [ ] For a report starting December 5, 2026 with a two-day window, recorded loans due December 5, 6, and 7 appear with their equipment labels and due dates. Loans due December 4 and 8 are excluded.
+- [ ] A zero-day window returns only loans due on the supplied date. A negative window length is rejected with a visible CLI error.
+- [ ] The due-soon report makes it clear when no loans match.
+- [ ] Behavioral tests record loans and run the due-soon report through the public CLI in separate subprocesses against the same real SQLite database in a temporary directory per scenario.
+
+[Equipment-loan CLI spec](../spec.md)
+
+blob
+mark :9
+data 3090
+# Equipment-loan CLI
+
+**Status:** ready-for-agent
+
+## Problem Statement
+
+A volunteer coordinator keeps equipment loans on paper and needs a local way to record due dates and see which equipment needs follow-up on a given day.
+
+## Solution
+
+Provide a local CLI that records equipment labels and due dates and reports overdue loans for a supplied calendar date. Once recording works, add a due-soon report for an inclusive window starting on a supplied date. Both reports make an empty result discernible.
+
+## User Stories
+
+1. As the coordinator, I want to record an equipment label and due date, so that I can look up the loan when it comes due.
+2. As the coordinator, I want to access loans in later command invocations, so that I can use the log across sessions.
+3. As the coordinator, I want to supply the date for the overdue report, so that I can review loans as of that date.
+4. As the coordinator, I want loans to become overdue the day after their due date, so that equipment due today still has the full day.
+5. As the coordinator, I want each matching equipment label and due date in the report, so that I can identify the equipment and see its deadline.
+6. As the coordinator, I want a discernible empty report, so that I can tell when no loans match.
+7. As the coordinator, I want to supply a start date and a nonnegative number of days, so that I can view loans due within that period.
+8. As the coordinator, I want both endpoints included, so that loans due on either boundary appear.
+9. As the coordinator, I want a zero-day window, so that I can see loans due on a single date.
+
+## Implementation Decisions
+
+- Use the existing public Python CLI, the standard library, and local SQLite on the coordinator’s machine. Both reports read persisted loans from the same log.
+- A loan is overdue when its due date is strictly earlier than the supplied calendar date. It becomes overdue the following day.
+- The due-soon window runs from the supplied start date through the start date plus the requested number of days. From December 5, 2026 with two days, include December 5 and 7 and exclude December 4 and 8. A zero-day window covers the start date alone.
+- Delivery will settle command syntax, the database location interface, and exact output text.
+
+## Testing Decisions
+
+- Exercise recording and reporting at the public CLI seam. Invoke subprocesses against a real SQLite database isolated in a temporary directory per test. Point separate subprocesses in the same scenario at the same database to verify persistence.
+- Assert observable results including equipment labels and dates, inclusion and exclusion at calendar boundaries, and discernible empty reports. Cover positive and zero window lengths and rejection of negative lengths.
+- The scaffold check already invokes CLI help and checks SQLite availability. Delivery adds behavioral checks at that same public entry point.
+
+## Out of Scope
+
+Return tracking, personal details, reminders, and shared access.
+
+## Further Notes
+
+The due-soon report depends on loan recording. See the [agreed brief](../../AGREED-BRIEF.md).
+
+blob
+mark :10
+data 402
+## Agent skills
+
+### Issue tracker
+
+Read [the local Markdown tracker guide](docs/agents/issue-tracker.md) when reading or publishing specs and tickets in `.scratch/`.
+
+### Triage labels
+
+Use [the default triage labels](docs/agents/triage-labels.md) for tracker status fields.
+
+### Domain docs
+
+Consult [the single-context domain guide](docs/agents/domain.md) when checking project terms and decisions.
+
+blob
+mark :11
+data 254
+# Domain docs
+
+Equipment loans use one project context. Read the root `GLOSSARY.md` for project terms and relevant decisions under `docs/adr/` when those files exist. The settled terminology and behavior are in the [agreed brief](../../AGREED-BRIEF.md).
+
+blob
+mark :12
+data 1810
+# Issue tracker: Local Markdown
+
+Issues and specs for this repo live as markdown files in `.scratch/`.
+
+## Conventions
+
+- One feature per directory: `.scratch/<feature-slug>/`
+- The spec is `.scratch/<feature-slug>/spec.md`
+- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
+- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
+- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+
+## When a skill says "publish to the issue tracker"
+
+Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+
+## When a skill says "fetch the relevant ticket"
+
+Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+
+## Wayfinding operations
+
+Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+
+- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
+- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
+- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
+- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
+- **Claim**: set `Status: claimed` and save before any work.
+- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+
+blob
+mark :13
+data 1057
+# Triage Labels
+
+The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+
+| Label in mattpocock/skills | Label in our tracker | Meaning                                  |
+| -------------------------- | -------------------- | ---------------------------------------- |
+| `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue  |
+| `needs-info`               | `needs-info`         | Waiting on reporter for more information |
+| `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
+| `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
+| `wontfix`                  | `wontfix`            | Will not be actioned                     |
+
+When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+
+Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+
+commit refs/heads/bootstrap
+mark :14
+author Software OS Pilot <software-os-pilot@example.invalid> 1796553939 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796553939 -0800
+data 59
+Snapshot the approved bootstrap backlog for fresh delivery
+from :6
+M 100644 :7 .scratch/equipment-loans/issues/01-record-and-report-overdue-loans.md
+M 100644 :8 .scratch/equipment-loans/issues/02-report-due-soon-loans.md
+M 100644 :9 .scratch/equipment-loans/spec.md
+M 100644 :10 AGENTS.md
+M 100644 :11 docs/agents/domain.md
+M 100644 :12 docs/agents/issue-tracker.md
+M 100644 :13 docs/agents/triage-labels.md
+
+done

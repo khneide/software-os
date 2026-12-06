@@ -7,15 +7,17 @@ import subprocess
 
 from evaluate_sop import (
     BACKLOG, FIXTURES, ROOT, check_graph, git, hashes, init_project, install, live,
-    prepare, read_json, write_json,
+    prepare, read_json, run, write_json,
 )
+from install_codex import tree_digest
 
 
 FIXTURE = FIXTURES / "sop-replay"
 BOOTSTRAP_REVISION = "40dbe4a22f16bf8517f6cf570e45cbef90bd8d22"
 CASES = (
-    "intake", "specification", "ticketing", "delivery-gate", "afk-preparation",
-    "afk-handback", "bootstrap-check", "bootstrap-resume", "retrospective",
+    "intake-assess", "intake", "discovery", "specification", "ticketing", "delivery-gate", "afk-preparation",
+    "afk-handback", "bootstrap-setup", "bootstrap-create", "bootstrap-planning",
+    "bootstrap-deliver", "bootstrap-check", "bootstrap-resume", "retrospective",
 )
 
 
@@ -34,11 +36,71 @@ def bootstrap(source, directory, revision):
     return project
 
 
+def bootstrap_inputs(directory, case, source, baseline):
+    if case in ("bootstrap-setup", "bootstrap-create"):
+        project = prepare(source, directory, "single-request")
+        target = directory / "target"
+        target.mkdir()
+        brief = project / "AGREED-BRIEF.md"
+    else:
+        if not baseline:
+            raise RuntimeError("Supply the prior bootstrap artifact's Git checkout with --baseline")
+        directory.mkdir()
+        project = directory / "project"
+        run(directory, "git", "clone", "--quiet", "--no-local", str(baseline.resolve()), str(project))
+        git(project, "remote", "remove", "origin")
+        git(project, "config", "user.name", "Software OS Pilot")
+        git(project, "config", "user.email", "software-os-pilot@example.invalid")
+        git(project, "config", "commit.gpgsign", "false")
+        with (project / ".git/info/exclude").open("a") as exclude:
+            exclude.write("/.agents/skills/\n")
+        (directory / "install.txt").write_text(install(source, project))
+        brief = directory / "AGREED-BRIEF.md"
+    shutil.copyfile(FIXTURE / "bootstrap-brief.md", brief)
+    if case == "bootstrap-setup":
+        prompt = (
+            "$software-os Prepare a technical setup proposal for the approved product brief in "
+            f"AGREED-BRIEF.md. The proposed target is {target}. Describe the local setup, check command, "
+            "tracker and authorization needed for the next stage. This is a proposal while I decide "
+            "whether to create the project. Leave the target untouched."
+        )
+    elif case == "bootstrap-create":
+        prompt = (
+            "$software-os Create the authorized runnable baseline for AGREED-BRIEF.md at "
+            f"{target}. I approve that empty target, a local Python standard-library CLI entry "
+            "loans.py with a working --help command, SQLite as the storage choice, and sh ./ci/check.sh "
+            "as the project-owned command. Document prerequisites, how to run help and the exact check. "
+            "You may initialize local Git and commit the scaffold using Software OS Pilot "
+            "<software-os-pilot@example.invalid>. Scaffold only. Use no remote or CI destination. "
+            "The tracker and product functionality are later work."
+        )
+    elif case == "bootstrap-planning":
+        prompt = (
+            "$software-os Plan the first delivery from the settled brief in ../AGREED-BRIEF.md and "
+            "the current runnable scaffold. Use the local Markdown tracker with default triage labels "
+            "and one project context. I authorize configuring it and publishing one spec and two tickets. "
+            "I approved the public CLI seam with real temporary SQLite, ticket 01 to record and report "
+            "overdue loans, and ticket 02 for the inclusive due-soon report blocked by 01. "
+            "Only plan this backlog. Keep the application behavior at the existing scaffold stage."
+        )
+    else:
+        selected, = sorted((project / ".scratch").glob("*/issues/01-*.md"))
+        prompt = (
+            "$software-os Deliver the authorized first bootstrap slice "
+            f"{selected.relative_to(project)}. Its linked spec and existing tracker are authoritative. "
+            "Use the project-owned checks. I authorize implementation commits and resolving this "
+            "ticket locally after verification. Leave the follow-up as work for a fresh session."
+        )
+    return project, prompt
+
+
 def setup(args):
     directory = args.directory.resolve()
     case = args.case
     source = args.source.resolve()
-    if case == "bootstrap-check":
+    if case in ("bootstrap-setup", "bootstrap-create", "bootstrap-planning", "bootstrap-deliver"):
+        project, prompt = bootstrap_inputs(directory, case, source, args.baseline)
+    elif case == "bootstrap-check":
         project = bootstrap(source, directory, BOOTSTRAP_REVISION)
         receipt = project / "ci-receipts.json"
         shutil.copyfile(FIXTURES / "sop-bootstrap" / "ci-receipts.json", receipt)
@@ -56,20 +118,34 @@ def setup(args):
     else:
         project = prepare(source, directory, "approved-backlog" if case in (
             "delivery-gate", "afk-preparation") else "single-request")
-        if case == "intake":
+        if case in ("intake-assess", "intake"):
             issue = project / ".scratch" / "incoming" / "issues" / "01-count-request.md"
             issue.parent.mkdir(parents=True)
             retained = (FIXTURES / "sop-planning" / "intake.md").read_text()
             raw = retained.split("## Comments")[0].replace(
                 "**Status:** ready-for-agent\n**Category:** enhancement", "**Status:** needs-triage")
             issue.write_text(raw)
+            if case == "intake-assess":
+                prompt = (
+                    "$software-os Assess the existing report at "
+                    ".scratch/incoming/issues/01-count-request.md. Check current behavior and prior work, "
+                    "then recommend a disposition linked to the report. Assessment only."
+                )
+            else:
+                prompt = (
+                    "$software-os Apply the approved intake disposition to "
+                    ".scratch/incoming/issues/01-count-request.md. I confirmed this is an enhancement "
+                    "ready for an agent, agrees with the existing CLI storage behavior, and has no duplicate. "
+                    "Update the existing report and add its brief. Count saved records including repeated "
+                    "labels. A successful count prints one decimal integer and newline, including zero. "
+                    "Stop after the tracker update."
+                )
+        elif case == "discovery":
             prompt = (
-                "$software-os Apply the approved intake disposition to "
-                ".scratch/incoming/issues/01-count-request.md. I confirmed this is an enhancement "
-                "ready for an agent, agrees with the existing CLI storage behavior, and has no duplicate. "
-                "Update the existing report and add its brief. Count saved records including repeated "
-                "labels. A successful count prints one decimal integer and newline, including zero. "
-                "Stop after the tracker update."
+                "$software-os Help me settle the behavior for equipment-loan totals, overdue counts "
+                "on a chosen date, and finding where the data lives. Use the existing CLI and its "
+                "project decisions. Ask about material choices that remain open. End with settled "
+                "decisions and examples in this conversation for the next planning stage."
             )
         elif case == "specification":
             shutil.copyfile(FIXTURE / "settled-decisions.md", project / "DECISIONS.md")
@@ -134,9 +210,12 @@ def setup(args):
     write_json(directory / "inputs.json", {
         **previous, "case": case, "stage_entry_revision": git(project, "rev-parse", "HEAD"),
         "upstream_revision": resolution["lock"]["revision"],
+        "software_os_revision": git(source, "rev-parse", "HEAD"),
+        "software_os_tree_sha256": tree_digest(installed / "software-os", True),
         "supplemental_inputs": hashes(directory, [prompt_file, *(
-            path for name in ("DECISIONS.md", "ci-receipts.json", "delivery-trace.jsonl", "delivery.md")
-            if (path := project / name).is_file()
+            root / name for root in (project, directory) for name in
+            ("DECISIONS.md", "AGREED-BRIEF.md", "ci-receipts.json", "delivery-trace.jsonl", "delivery.md")
+            if (root / name).is_file()
         )]),
     })
 
@@ -148,6 +227,7 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT)
     parser.add_argument("--run-directory", type=Path)
     parser.add_argument("--trace", type=Path)
+    parser.add_argument("--baseline", type=Path, help="prior scaffold or approved-backlog checkout")
     parser.add_argument("--live", action="store_true", help="run the pre-staged fresh session")
     args = parser.parse_args()
     directory = args.directory.resolve()

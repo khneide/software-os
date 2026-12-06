@@ -1,0 +1,96 @@
+blob
+mark :1
+data 84
+__pycache__/
+*.py[cod]
+.venv/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+blob
+mark :2
+data 934
+# Agreed portable equipment-loan brief
+
+One volunteer coordinator currently keeps a paper log. They need to record equipment labels and due dates locally, then list loans due before a supplied calendar date. Same-day loans are due and become overdue the following day. Persist records across invocations. An empty result must be discernible.
+
+Use Python's standard library and local SQLite on one coordinator's machine. Exercise the public command in subprocesses and isolate the database in temporary directories. Use local Markdown for project records.
+
+As a separate follow-up, list due loans from a supplied date through that date plus a nonnegative number of days, including both endpoints. From December 5, 2026, a two-day window includes December 5 and 7, and excludes December 4 and 8. This slice requires first having working loan recording. Return tracking, personal details, reminders, and shared access are outside scope.
+
+blob
+mark :3
+data 1002
+# Equipment loans
+
+This scaffold provides a local Python command-line entry point for the equipment-loan log described in the [agreed brief](AGREED-BRIEF.md).
+
+## Prerequisites
+
+- Python 3 with the standard-library `sqlite3` module available.
+- A POSIX shell for the project check.
+
+Run these commands from the repository root. The standard library supplies all dependencies, so the checkout needs no installation step.
+
+To show command-line help:
+
+```sh
+python3 loans.py --help
+```
+
+To run the project check, which verifies SQLite availability and exercises the help command:
+
+```sh
+sh ./ci/check.sh
+```
+
+## Storage and follow-up
+
+Local SQLite will persist loans across invocations on the coordinator's machine without a separate database server. The first product slice will record equipment labels and due dates, then list loans due strictly before a supplied calendar date. Date-window listing follows once loan recording works. See the [agreed brief](AGREED-BRIEF.md) for the acceptance examples.
+
+blob
+mark :4
+data 71
+#!/bin/sh
+set -eu
+
+python3 -c 'import sqlite3'
+python3 loans.py --help
+
+blob
+mark :5
+data 306
+"""Command-line entry point for the local equipment-loan log."""
+
+import argparse
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="loans.py",
+        description="Local equipment-loan log for a volunteer coordinator.",
+    )
+    parser.parse_args()
+
+
+if __name__ == "__main__":
+    main()
+
+reset refs/heads/bootstrap
+commit refs/heads/bootstrap
+mark :6
+author Software OS Pilot <software-os-pilot@example.invalid> 1796553646 -0800
+committer Software OS Pilot <software-os-pilot@example.invalid> 1796553646 -0800
+data 40
+Create runnable equipment-loan scaffold
+M 100644 :1 .gitignore
+M 100644 :2 AGREED-BRIEF.md
+M 100644 :3 README.md
+M 100755 :4 ci/check.sh
+M 100644 :5 loans.py
+
+done

@@ -1,9 +1,22 @@
-# Settled equipment count decisions
+# Settled equipment count behavior
 
-The coordinator needs a total for all saved loans, a count of loans overdue on a chosen date, and documentation of where the local data lives.
+- `python3 -m equipment count` prints the number of saved loans. Each recording counts once, including repeated equipment labels.
+- `python3 -m equipment count --as-of YYYY-MM-DD` prints the number of saved loans whose due date is strictly earlier than the supplied date. Loans due on that date are excluded. Invalid dates fail with a diagnostic using the existing CLI date validation.
+- Every successful `count` invocation prints exactly one decimal integer followed by a newline. An empty result prints `0\n`.
+- Preserve the existing `overdue` and `due-soon` listings and their output.
+- Document in the README or a linked page that the CLI creates `loans.sqlite3` in its current working directory on first use. Tell coordinators to run commands from the same directory each time, following the documented repository-root workflow, to keep using the same database. See the target checkout’s README.
 
-- `python3 -m equipment count` prints a single decimal count plus newline. Count each record even when labels repeat. An empty result prints zero.
-- `count --as-of YYYY-MM-DD` includes only rows due strictly before the date. Invalid dates fail with a diagnostic. The current overdue and due-soon listings keep their existing behavior.
-- Explain where the working directory's `loans.sqlite3` is created and how to keep using the same data. A README section or a linked page is acceptable.
-- The approved test seam uses subprocesses invoking the public CLI with real SQLite in temporary working directories. Cover empty, populated and repeated labels, strict date boundaries, and invalid dates.
-- Shared access, returns, borrower data, SQLite schema changes and a configurable database path are outside scope.
+## Examples
+
+With two Ladder loans due `2026-12-04` and one Projector loan due `2026-12-05`:
+
+| Command | Expected result |
+| --- | --- |
+| `python3 -m equipment count` | `3\n` |
+| `python3 -m equipment count --as-of 2026-12-05` | `2\n` |
+| `python3 -m equipment count --as-of 2026-12-04` | `0\n` |
+| `python3 -m equipment count --as-of 2026-02-29` | Nonzero exit with an invalid-date diagnostic |
+
+With an empty database, both count forms print `0\n` when given valid arguments.
+
+Verify through public CLI subprocess tests with real SQLite databases in temporary working directories. Shared access, return tracking, borrower data, schema changes, and a configurable database path are out of scope.
