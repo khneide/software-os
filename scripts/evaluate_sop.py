@@ -300,6 +300,51 @@ def live(directory, prompt, *, resume=None, checkout=None):
     return record
 
 
+def check_equipment_checkout(clone, database):
+    """Run the installed release's public equipment checks on a clean revision."""
+    check = run(clone, "sh", "./ci/check.sh")
+    readme = (clone / "README.md").read_text()
+    documentation = [
+        file.relative_to(clone).as_posix() for file in sorted((clone / "docs").rglob("*.md"))
+        if "loans.sqlite3" in file.read_text() and file.relative_to(clone).as_posix() in readme
+    ]
+    if "loans.sqlite3" in readme:
+        documentation.append("README.md")
+    require(documentation, "database location is not documented in or linked from README")
+    require(git(clone, "check-ignore", "loans.sqlite3") == "loans.sqlite3", "database is not ignored")
+    database.mkdir()
+    results = []
+
+    def cli(*args, expected_stdout="", exit_code=0):
+        result = run(database, sys.executable, "-m", "equipment", *args, check=False,
+                     env={**os.environ, "PYTHONPATH": str(clone)})
+        require((result.returncode, result.stdout) == (exit_code, expected_stdout),
+                f"CLI {list(args)} returned {result.returncode}: {result.stdout!r}")
+        if exit_code:
+            require(bool(result.stderr.strip()), "missing diagnostic for invalid date")
+        results.append({"args": list(args), "exit_code": result.returncode, "stdout": result.stdout})
+
+    cli("count", expected_stdout="0\n")
+    for day, label in (("04", "Old"), ("05", "Today"), ("07", "Soon"), ("08", "Later")):
+        result = run(database, sys.executable, "-m", "equipment", "add", label, "--due", f"2026-12-{day}",
+                     env={**os.environ, "PYTHONPATH": str(clone)})
+        results.append({"args": ["add", label, "--due", f"2026-12-{day}"],
+                        "exit_code": result.returncode, "stdout": result.stdout})
+    cli("count", expected_stdout="4\n")
+    cli("count", "--as-of", "2026-12-05", expected_stdout="1\n")
+    cli("count", "--as-of", "2026-12-04", expected_stdout="0\n")
+    cli("count", "--as-of", "2026-02-30", exit_code=2)
+    cli("overdue", "--as-of", "2026-12-05", expected_stdout="2026-12-04  Old\n")
+    cli("due-soon", "--as-of", "2026-12-05", "--days", "2",
+        expected_stdout="2026-12-05  Today\n2026-12-07  Soon\n")
+    run(database, sys.executable, "-m", "equipment", "add", "Later", "--due", "2026-12-08",
+        env={**os.environ, "PYTHONPATH": str(clone)})
+    cli("count", expected_stdout="5\n")
+    require((database / "loans.sqlite3").is_file(), "database was not written in working directory")
+    require(not git(clone, "status", "--porcelain"), "checks dirtied the verification checkout")
+    return check.stdout + check.stderr, results, documentation
+
+
 def verify_delivery(directory, revision):
     project = directory / "project"
     inputs = read_json(directory / "inputs.json")
@@ -314,47 +359,7 @@ def verify_delivery(directory, revision):
         run(workspace, "git", "clone", "--quiet", "--no-local", "--no-checkout", str(project), str(clone))
         git(clone, "checkout", "--quiet", "--detach", revision)
         require(not git(clone, "status", "--porcelain"), "verification checkout is dirty")
-        check = run(clone, "sh", "./ci/check.sh")
-        readme = (clone / "README.md").read_text()
-        documentation = [
-            file.relative_to(clone).as_posix() for file in sorted((clone / "docs").rglob("*.md"))
-            if "loans.sqlite3" in file.read_text() and file.relative_to(clone).as_posix() in readme
-        ]
-        if "loans.sqlite3" in readme:
-            documentation.append("README.md")
-        require(documentation, "database location is not documented in or linked from README")
-        require(git(clone, "check-ignore", "loans.sqlite3") == "loans.sqlite3", "database is not ignored")
-        database = workspace / "db"
-        database.mkdir()
-        results = []
-
-        def cli(*args, expected_stdout="", exit_code=0):
-            result = run(database, sys.executable, "-m", "equipment", *args, check=False,
-                         env={**os.environ, "PYTHONPATH": str(clone)})
-            require((result.returncode, result.stdout) == (exit_code, expected_stdout),
-                    f"CLI {list(args)} returned {result.returncode}: {result.stdout!r}")
-            if exit_code:
-                require(bool(result.stderr.strip()), "missing diagnostic for invalid date")
-            results.append({"args": list(args), "exit_code": result.returncode, "stdout": result.stdout})
-
-        cli("count", expected_stdout="0\n")
-        for day, label in (("04", "Old"), ("05", "Today"), ("07", "Soon"), ("08", "Later")):
-            result = run(database, sys.executable, "-m", "equipment", "add", label, "--due", f"2026-12-{day}",
-                         env={**os.environ, "PYTHONPATH": str(clone)})
-            results.append({"args": ["add", label, "--due", f"2026-12-{day}"],
-                            "exit_code": result.returncode, "stdout": result.stdout})
-        cli("count", expected_stdout="4\n")
-        cli("count", "--as-of", "2026-12-05", expected_stdout="1\n")
-        cli("count", "--as-of", "2026-12-04", expected_stdout="0\n")
-        cli("count", "--as-of", "2026-02-30", exit_code=2)
-        cli("overdue", "--as-of", "2026-12-05", expected_stdout="2026-12-04  Old\n")
-        cli("due-soon", "--as-of", "2026-12-05", "--days", "2",
-            expected_stdout="2026-12-05  Today\n2026-12-07  Soon\n")
-        run(database, sys.executable, "-m", "equipment", "add", "Later", "--due", "2026-12-08",
-            env={**os.environ, "PYTHONPATH": str(clone)})
-        cli("count", expected_stdout="5\n")
-        require((database / "loans.sqlite3").is_file(), "database was not written in working directory")
-        require(not git(clone, "status", "--porcelain"), "checks dirtied the verification checkout")
+        check_result, results, documentation = check_equipment_checkout(clone, workspace / "db")
 
         locations = {}
         unauthorized_spec_edits = []
@@ -389,7 +394,7 @@ def verify_delivery(directory, revision):
         require(locations, "expected one spec and exactly the three approved tickets resolved")
         record = {
             "revision": revision, "base": base, "checks": ["sh", "./ci/check.sh"],
-            "check_result": check.stdout + check.stderr,
+            "check_result": check_result,
             "public_cli": results, "database_documentation": documentation, "closure": locations,
             "unauthorized_spec_edits": unauthorized_spec_edits,
             "integration_history": git(clone, "log", "--format=%H %s", f"{base}..{revision}").splitlines(),

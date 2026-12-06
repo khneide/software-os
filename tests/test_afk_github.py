@@ -16,17 +16,14 @@ ENDPOINT = f"repos/{REPO}"
 URL = f"https://github.com/{REPO}/issues"
 
 
-class InstalledGithubImportTests(unittest.TestCase):
+class InstalledGithubFixture:
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.checkout = self.root / "fork"
         self.checkout.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("-c", "user.name=AFK fixture", "-c", "user.email=afk@example.invalid",
-                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
-                 "commit", "--allow-empty", "-qm", "Fixture base")
+        self.seed_checkout()
         self.git("remote", "add", "origin", "https://github.com/developer/equipment.git")
         self.git("remote", "add", "upstream", "https://github.com/unrelated/equipment.git")
         home = self.root / "home"
@@ -55,6 +52,12 @@ class InstalledGithubImportTests(unittest.TestCase):
             "AFK_TEST_GH_RESPONSES": str(RECORDING),
         })
         self.before = self.repo_state()
+
+    def seed_checkout(self):
+        self.git("init", "-q", "-b", "main")
+        self.git("-c", "user.name=AFK fixture", "-c", "user.email=afk@example.invalid",
+                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                 "commit", "--allow-empty", "-qm", "Fixture base")
 
     def git(self, *arguments):
         return subprocess.check_output(["git", "-C", self.checkout, *arguments], text=True)
@@ -89,6 +92,10 @@ class InstalledGithubImportTests(unittest.TestCase):
             return None
         self.assertEqual(process.returncode, 0, process.stderr)
         return json.loads(process.stdout)
+
+    def run_setup_command(self, *arguments, env=None):
+        return subprocess.run(arguments, cwd=self.checkout, env=env or self.env,
+                              capture_output=True, text=True, timeout=30)
 
     def snapshot_entries(self):
         entries = {}
@@ -136,6 +143,8 @@ class InstalledGithubImportTests(unittest.TestCase):
         issue = self.issue(number)
         return [{"body": [[{field: issue[field] for field in ("id", "number", "html_url")}]]}]
 
+
+class InstalledGithubImportTests(InstalledGithubFixture, unittest.TestCase):
     def test_standalone_ticket_needs_no_parent_or_type_label(self):
         result = self.invoke("--issue", f"{URL}/57")
         self.assertEqual(result["checkout"], str(self.checkout))
@@ -235,6 +244,42 @@ class InstalledGithubImportTests(unittest.TestCase):
         self.invoke("--issue", f"{URL}/57", overrides={endpoint: [
             {"error": "gh: Resource not accessible by integration (HTTP 403)"},
         ]}, error=[f"{URL}/57", "access"])
+
+    def test_missing_cli_can_stop_or_retry_the_original_import_after_installation(self):
+        # A private PATH containing the Git required by checkout validation, but no gh.
+        (self.gh.parent / "git").symlink_to(shutil.which("git"))
+        saved_cli = self.gh.rename(self.root / "saved-gh")
+        arguments = ("--issue", f"{URL}/57")
+        environment = {**self.env, "PATH": str(self.gh.parent)}
+        self.assertNotEqual(self.run_setup_command("/bin/sh", "-c", "command -v gh", env=environment).returncode, 0)
+        failed = self.run_setup_command(sys.executable, "-B", self.reader, "--checkout", self.checkout,
+                                        *arguments, env=environment)
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("GitHub CLI (gh) is missing", failed.stderr)
+        self.assertIn("gh --version", failed.stderr)
+        # Declining installation leaves the checkout and snapshot directory unchanged.
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.imports.exists())
+        self.assertEqual(self.repo_state(), self.before)
+
+        # With installation approved, simulate the installer and verify the new executable.
+        saved_cli.rename(self.gh)
+        self.log.touch()
+        self.assertEqual(self.run_setup_command("gh", "--version").returncode, 0)
+        self.assertEqual(json.loads(self.log.read_text()), ["--version"])
+        self.assertEqual(self.invoke(*arguments)["source"]["tickets"][0]["url"], f"{URL}/57")
+
+    def test_sign_in_resumes_the_same_import_and_denied_access_stops_it(self):
+        self.env["AFK_TEST_GH_AUTH_STATE"] = str(self.root / "gh-signed-in")
+        arguments = ("--issue", f"{URL}/57")
+        self.invoke(*arguments, error=[REPO, "gh auth login --hostname github.com"])
+        login = ("auth", "login", "--hostname", "github.com")
+        self.assertEqual(self.run_setup_command("gh", *login).returncode, 0)
+        self.assertEqual(json.loads(self.log.read_text().splitlines()[-1]), list(login))
+        self.invoke(*arguments, overrides={f"{ENDPOINT}/issues/57": [
+            {"error": "gh: Resource not accessible by integration (HTTP 403)"},
+        ]}, error=[f"{URL}/57", "read access"])
+        self.assertEqual(self.invoke(*arguments)["source"]["tickets"][0]["url"], f"{URL}/57")
 
     def test_changing_ticket_reports_its_url_and_terminates(self):
         endpoint = f"{ENDPOINT}/issues/57"
