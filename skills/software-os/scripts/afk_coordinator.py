@@ -332,8 +332,8 @@ class Coordinator:
         self.save()
 
 
-def launch(checkout, plan_file, approval, adapter=None):
-    """Launch approved scheduling internally from the host."""
+def launch(checkout, plan_file, approval, adapter=None, *, finalize=None):
+    """Launch approved scheduling and hand back the result under the same run lock."""
     definition = resolve_definition(checkout, plan_file)
     verify_approval(definition, approval)
     require_fresh_destination(definition)
@@ -353,5 +353,8 @@ def launch(checkout, plan_file, approval, adapter=None):
             coordinator.initialize_integration()
         except (CoordinationError, PreflightError, WorkerError, OSError) as error:
             coordinator.pause(str(error))
-            return coordinator.state
-        return coordinator.schedule()
+        else:
+            coordinator.schedule()
+        if finalize is not None:
+            finalize(coordinator)
+        return coordinator.state

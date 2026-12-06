@@ -10,6 +10,7 @@ import posixpath
 import re
 import shutil
 import subprocess
+import sys
 
 
 PLAN_FIELDS = {
@@ -17,6 +18,7 @@ PLAN_FIELDS = {
     "integration_ref", "ticket_ref_prefix", "run_dir", "limits",
 }
 LIMIT_FIELDS = {"attempts_per_ticket", "runtime_seconds"}
+CI_FIELDS = {"receipt", "argv"}
 LOCAL_BRANCHES = "refs/heads/"
 COMMIT_ID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 TICKET_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -272,10 +274,26 @@ def check_commands(checkout, sha, commands):
     return checks
 
 
+def ci_configuration(value, checkout, run_dir):
+    """Bind the source and command of an optional trusted local CI receipt."""
+    require_fields(value, CI_FIELDS, "CI evidence")
+    receipt = absolute_path(value["receipt"], "CI receipt")
+    if (receipt != receipt.resolve() or not receipt.parent.is_dir()
+            or paths_overlap(receipt, checkout) or paths_overlap(receipt, run_dir)
+            or (receipt.exists() and not receipt.is_file())):
+        raise PreflightError("The CI receipt needs a canonical file path outside the checkout and run directory.")
+    argv = value["argv"]
+    if not isinstance(argv, list) or not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv):
+        raise PreflightError("The approved CI command must be a nonempty argument array.")
+    require_string(argv[0], "CI executable")
+    return {"receipt": str(receipt), "argv": argv}
+
+
 def resolve_definition(checkout, plan_file):
     """Resolve an owner draft into the exact JSON definition presented for approval."""
     plan = json.loads(Path(plan_file).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-    require_fields(plan, PLAN_FIELDS, "Run plan")
+    fields = PLAN_FIELDS | {"ci"} if isinstance(plan, dict) and "ci" in plan else PLAN_FIELDS
+    require_fields(plan, fields, "Run plan")
     checkout = checkout_root(checkout, plan["checkout"])
     base_ref = local_ref(checkout, plan["base_ref"], "Base branch")
     require_base(checkout, base_ref, plan["base_sha"])
@@ -293,7 +311,7 @@ def resolve_definition(checkout, plan_file):
     spec = markdown_snapshot(checkout, plan["spec"], "Spec")
     tickets = ticket_snapshots(checkout, plan["tickets"], spec)
     checks = check_commands(checkout, plan["base_sha"], plan["checks"])
-    return {
+    definition = {
         "schema_version": 1,
         "checkout": str(checkout),
         "base_ref": base_ref,
@@ -314,6 +332,9 @@ def resolve_definition(checkout, plan_file):
             "deployments": False,
         },
     }
+    if "ci" in plan:
+        definition["ci"] = ci_configuration(plan["ci"], checkout, run_dir)
+    return definition
 
 
 def prepare(checkout, plan_file):
@@ -337,31 +358,56 @@ def verify_approval(definition, approval):
         raise PreflightError("Stale or mismatched approval. Review the current run definition with the owner.")
 
 
+def execute(args):
+    from functools import partial
+
+    from afk_coordinator import CoordinationError, launch
+    from afk_handback import write_handback
+    from afk_recovery import resume
+    from afk_worker import WorkerError
+
+    action = launch if args.action == "launch" else resume
+    try:
+        state = action(
+            args.checkout, args.plan, args.approval, finalize=partial(write_handback, plan_file=args.plan),
+        )
+    except (CoordinationError, WorkerError) as error:
+        raise PreflightError(str(error)) from error
+    return state["handback"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "preflight"))
+    parser.add_argument("action", choices=("prepare", "preflight", "launch", "resume"))
     parser.add_argument("--checkout", required=True)
     parser.add_argument("--plan", required=True, type=Path)
     parser.add_argument("--approval", help="Exact SHA-256 explicitly approved by the owner")
     args = parser.parse_args()
     if args.action == "prepare" and args.approval is not None:
-        parser.error("Supply the owner's approval to preflight.")
+        parser.error("Supply the owner's approval to preflight, launch, or resume.")
     try:
-        if args.action == "preflight" and not args.approval:
+        if args.action != "prepare" and not args.approval:
             raise PreflightError("Missing owner approval. Review the run definition from prepare.")
-        definition = prepare(args.checkout, args.plan)
-        if args.action == "preflight":
-            verify_approval(definition, args.approval)
-        result = {
-            "status": "preflight_passed" if args.action == "preflight" else "approval_required",
-            "message": "Unattended execution is pending implementation.",
-            "approval_sha256": definition_digest(definition),
-            "definition": definition,
-        }
+        if args.action in ("launch", "resume"):
+            result = execute(args)
+        else:
+            definition = prepare(args.checkout, args.plan)
+            if args.action == "preflight":
+                verify_approval(definition, args.approval)
+            result = {
+                "status": "preflight_passed" if args.action == "preflight" else "approval_required",
+                "message": "Preparation and preflight only read the inputs.",
+                "approval_sha256": definition_digest(definition),
+                "definition": definition,
+            }
         print(json.dumps(result, indent=2, sort_keys=True))
+        if args.action in ("launch", "resume") and result["status"] != "verified":
+            parser.exit(1)
     except (PreflightError, OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":
+    # The coordinator imports this module to check the same approval and inputs.
+    sys.modules["afk"] = sys.modules[__name__]
     main()

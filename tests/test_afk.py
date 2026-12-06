@@ -76,7 +76,7 @@ class AfkPreflightTests(unittest.TestCase):
         approved = self.invoke("preflight", "--approval", draft["approval_sha256"])
         self.assertEqual(approved["definition"], draft["definition"])
         self.assertEqual(approved["status"], "preflight_passed")
-        self.assertIn("pending implementation", approved["message"])
+        self.assertIn("only read the inputs", approved["message"])
         self.assertEqual(self.invoke("preflight", "--approval", draft["approval_sha256"]), approved)
         definition = approved["definition"]
         for field in ("checkout", "base_ref", "base_sha", "integration_ref", "ticket_ref_prefix", "limits"):
@@ -107,6 +107,12 @@ class AfkPreflightTests(unittest.TestCase):
                 path.write_bytes(original)
         self.plan["limits"]["attempts_per_ticket"] += 1
         self.invoke("preflight", "--approval", digest, error="Stale or mismatched approval")
+
+    def test_public_launch_and_resume_reject_missing_or_stale_approval(self):
+        for action in ("launch", "resume"):
+            with self.subTest(action=action):
+                self.invoke(action, error="Missing owner approval")
+                self.invoke(action, "--approval", "0" * 64, error="Stale or mismatched approval")
 
     def test_checkout_and_starting_revision_must_match(self):
         digest = self.invoke("prepare")["approval_sha256"]

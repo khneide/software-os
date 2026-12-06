@@ -1,6 +1,6 @@
-# AFK preflight for Codex
+# AFK implementation for Codex
 
-Use this route for an explicit `$software-os` request to prepare approved unattended implementation in one local Git checkout. The owner chooses the starting branch and commit, authoritative spec and ticket files, check commands, destinations, and limits. Resolve missing or disputed inputs with the owner before asking for approval.
+Use this route for an explicit `$software-os` request for unattended implementation in one local Git checkout. The owner chooses the starting branch and commit, authoritative spec and ticket files, check commands, destinations, and limits. Resolve missing or disputed inputs with the owner before asking for approval. The coordinator needs a POSIX host with permission to update the approved local refs and create detached worktrees, plus a signed-in native Codex CLI that can enforce the worker sandbox.
 
 ## Draft the run
 
@@ -49,4 +49,32 @@ python3 "$skill_dir/scripts/afk.py" preflight --checkout "$checkout" --plan "$pl
   --approval "$owner_approved_digest"
 ```
 
-Preflight resolves the definition again and verifies the approval. A change to the scope, current spec or ticket snapshots, or resolved commands requires reviewing the resulting definition again. Report the approved digest and exact scope on success. Unattended execution is pending implementation. This preflight route performs no worktree creation, ref update, project check, or worker dispatch.
+Preflight resolves the definition again and verifies the approval. A change to the scope, current spec or ticket snapshots, or resolved commands requires reviewing the resulting definition again. Preparation and preflight only read the inputs.
+
+## Launch or recover an approved run
+
+Start the coordinator from the authorized host when the owner approves launch.
+
+```sh
+python3 "$skill_dir/scripts/afk.py" launch --checkout "$checkout" --plan "$plan" \
+  --approval "$owner_approved_digest"
+```
+
+The host probes the worker boundary before updating Git, then runs ready tickets one at a time in fresh Codex sessions. A dependent ticket starts after its prerequisite passes checks on the integration branch. The coordinator journals each candidate and the expected integration tip before advancing the approved ref. Independent tickets can proceed when a retryable failure exhausts its attempt allowance. A conflicting ref update or failed check at the integrated tip pauses integration for review.
+
+After an interruption, use the same plan and approved digest from the authorized host.
+
+```sh
+python3 "$skill_dir/scripts/afk.py" resume --checkout "$checkout" --plan "$plan" \
+  --approval "$owner_approved_digest"
+```
+
+Resume reconciles the journal with the actual refs and rechecks an integrated revision when verification is missing. It preserves interrupted attempt evidence and all existing candidate refs. If the run exceeds its original budget, a worker might still be active, or the ref history diverges, inspect the recorded reason and resolve it with the owner.
+
+## Verify and hand back
+
+The coordinator reruns project checks in a separate clean checkout of the verified integration SHA. A fresh read-only Codex session inspects the combined diff against the approved scope and project conventions. Success requires every ticket, the exact final checks, and the independent review to pass.
+
+When the owner requires existing CI evidence, add an optional `ci` object to the draft. Set `receipt` to the absolute canonical path of a trusted local job receipt outside the checkout and run directory. Set `argv` to the expected CI command argument array. The authorized CI system supplies a JSON object with the exact checkout `revision`, a `job_id` string, the matching `argv`, and an integer `exit_code`. The coordinator reads this receipt and retains its result. CI execution and publication remain with the authorized CI system. Missing, mismatched, or failing CI evidence leaves final verification pending. Resume the same approved run when its receipt becomes available.
+
+`launch` and `resume` print a JSON summary with the run ID, integration ref and SHA, journal, and handback locations. Exit zero means `verified`. Partial, paused, and awaiting-verification runs return a nonzero exit and retain their evidence. Open `artifacts/handback.json` for the approved scope, accepted and observed SHAs, completed and blocked tickets, attempt outcomes, exact checks, review evidence, and commands to inspect or resume the run. `artifacts/run.json` keeps the complete journal. Keep the run directory and candidate refs available for recovery.
