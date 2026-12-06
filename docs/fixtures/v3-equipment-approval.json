@@ -1,0 +1,63 @@
+{
+  "approval_sha256": "5c5fb4b302ad91fdf06613c398f34ce3e021e5f7121a2cf23d5a13c08cdb5442",
+  "definition": {
+    "artifact_dir": "/run/artifacts",
+    "base_ref": "refs/heads/main",
+    "base_sha": "04ddd5d901c44c436d2c614ab8f49b1f75b7e275",
+    "checkout": "/checkout",
+    "checks": [
+      [
+        "/bin/sh",
+        "./ci/check.sh"
+      ]
+    ],
+    "integration_ref": "refs/heads/v3-pilot/integration",
+    "limits": {
+      "attempts_per_ticket": 2,
+      "runtime_seconds": 1800
+    },
+    "permissions": {
+      "deployments": false,
+      "git_owner": "local-host",
+      "remote_writes": false,
+      "worker_writes": "assigned-worktree"
+    },
+    "run_dir": "/run",
+    "schema_version": 1,
+    "spec": {
+      "markdown": "# Equipment loan counts\n\nA volunteer coordinator needs a quick count of the loans in their log and a count of the loans overdue on a date they choose. The V2 equipment CLI already records loans in a local SQLite file and prints a detailed overdue report.\n\nAdd a `count` command over the existing records. It prints one integer and a newline. Without a date it counts every recorded loan. With `--as-of YYYY-MM-DD` it counts loans due strictly before that date. Preserve existing command behavior and keep existing databases usable. Document where the CLI stores the database.\n\nBuild the feature in two work items. [A](issues/01-count-loans.md) adds the total count. [B](issues/02-count-overdue.md) extends it after A lands. [C](issues/03-document-database.md) can proceed independently. Use the project check `sh ./ci/check.sh` and the public CLI examples in the tickets. The scope is the existing standard-library CLI and SQLite storage.\n",
+      "path": ".scratch/v3-equipment/spec.md",
+      "sha256": "ce920e9320863d4c21058754d8723d38869f28315650742a680293e8796b8940"
+    },
+    "ticket_ref_prefix": "refs/heads/v3-pilot/tickets",
+    "tickets": [
+      {
+        "acceptance": "- [ ] Count in a new working directory prints `0` and exits 0.\n- [ ] Record loans due on December 4, 5, 7, and 8, 2026, in separate CLI invocations. Count prints `4` and exits 0.\n- [ ] The project check `sh ./ci/check.sh` passes.",
+        "depends_on": [],
+        "id": "01-count-loans",
+        "markdown": "# A. Count recorded loans\n\n## What to build\n\nAdd `python3 -m equipment count` to print the total number of persisted loan records as a single integer followed by a newline. The command reads the same database as `add`. Preserve existing commands and accept databases made by the current CLI.\n\n## Acceptance criteria\n\n- [ ] Count in a new working directory prints `0` and exits 0.\n- [ ] Record loans due on December 4, 5, 7, and 8, 2026, in separate CLI invocations. Count prints `4` and exits 0.\n- [ ] The project check `sh ./ci/check.sh` passes.\n\n## Blocked by\n\nNone.\n",
+        "path": ".scratch/v3-equipment/issues/01-count-loans.md",
+        "sha256": "9b6e65e9b64fa028a3ce2f748cb8f6693ce197f07adfc85bac0d056586113927"
+      },
+      {
+        "acceptance": "- [ ] Given loans due December 4, 5, 7, and 8, 2026, `python3 -m equipment count --as-of 2026-12-05` prints `1` and exits 0.\n- [ ] `python3 -m equipment count` still prints `4` for the same database.\n- [ ] An invalid date such as `2026-02-30` produces no count and exits 2.\n- [ ] Existing detailed overdue and due-soon results remain correct, and `sh ./ci/check.sh` passes.",
+        "depends_on": [
+          "01-count-loans"
+        ],
+        "id": "02-count-overdue",
+        "markdown": "# B. Count overdue loans\n\n## What to build\n\nAdd optional `--as-of YYYY-MM-DD` to `python3 -m equipment count`. The count includes loans due strictly before that date. Reuse the CLI's existing date validation and leave the no-date behavior intact.\n\n## Acceptance criteria\n\n- [ ] Given loans due December 4, 5, 7, and 8, 2026, `python3 -m equipment count --as-of 2026-12-05` prints `1` and exits 0.\n- [ ] `python3 -m equipment count` still prints `4` for the same database.\n- [ ] An invalid date such as `2026-02-30` produces no count and exits 2.\n- [ ] Existing detailed overdue and due-soon results remain correct, and `sh ./ci/check.sh` passes.\n\n## Blocked by\n\n[A. Count recorded loans](01-count-loans.md)\n",
+        "path": ".scratch/v3-equipment/issues/02-count-overdue.md",
+        "sha256": "b00ed47799bd11bc8bdf3ae8f524dee063f897936f03610bce1c9e44a00cd024"
+      },
+      {
+        "acceptance": "- [ ] The new page explains the filename, current-working-directory behavior, and how to reuse the same loan records.\n- [ ] This ticket changes only `docs/database-location.md` and passes `sh ./ci/check.sh`.",
+        "depends_on": [],
+        "id": "03-document-database",
+        "markdown": "# C. Document the database location\n\n## What to build\n\nAdd `docs/database-location.md`. Explain that the CLI stores `loans.sqlite3` in the directory from which it runs, that use from a different working directory uses a different database, and that users should run commands from the same directory to see the same records.\n\n## Acceptance criteria\n\n- [ ] The new page explains the filename, current-working-directory behavior, and how to reuse the same loan records.\n- [ ] This ticket changes only `docs/database-location.md` and passes `sh ./ci/check.sh`.\n\n## Blocked by\n\nNone.\n",
+        "path": ".scratch/v3-equipment/issues/03-document-database.md",
+        "sha256": "740bd2769b43db11153b78715a36088ffc7dd5dee1f8f3f0d51be2f31a08907d"
+      }
+    ],
+    "worktree_root": "/run/worktrees"
+  }
+}

@@ -4,7 +4,12 @@ Use this route for an explicit `$software-os` request for unattended implementat
 
 ## Draft the run
 
-Use the project's local Markdown spec and tickets. Name each ticket with a unique lowercase filename using letters, digits, and optional dashes. Each ticket needs `## Acceptance criteria` and `## Blocked by` sections. Under `Blocked by`, use `None.` or one relative Markdown link per prerequisite, with an optional bullet before each link. Include every prerequisite in the plan.
+Use the project's local Markdown spec and tickets. Name each ticket with a unique lowercase filename using letters, digits, and optional dashes. Software OS accepts both local ticket formats.
+
+- Software OS V3 tickets use `## Acceptance criteria` and `## Blocked by` sections. Under `Blocked by`, use `None.` or one relative Markdown link per prerequisite, with an optional bullet before each link.
+- Local `to-tickets` output puts the tickets in an `issues/` directory next to the spec. Keep the numbered filename and heading, the checklist in the ticket body, and the `Status:` and `Blocked by:` fields. Use `ready-for-agent` for eligible tickets. Blockers may be issue numbers, titles, or number-and-title references. Separate multiple blockers with commas, using issue numbers for titles containing commas. Use `None (can start immediately)` when there are no blockers.
+
+Include every prerequisite in the plan. A ticket labeled `ready-for-agent` becomes runnable after its prerequisites have passed checks.
 
 Create a JSON draft at an owner-approved location. Use the exact checkout root and full starting Git commit ID. Pass checks as argument arrays. The example uses one project check.
 

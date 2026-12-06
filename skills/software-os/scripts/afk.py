@@ -24,6 +24,12 @@ COMMIT_ID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 TICKET_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 DEPENDENCY_LINK = re.compile(r"(?:- )?\[[^\]\n]+\]\(([^()\n]+)\)")
 HEADING = re.compile(r"^#{1,2} +(.+?) *$", re.MULTILINE)
+UPSTREAM_TITLE = re.compile(r"# +([0-9]+):[ \t]+(\S.*)")
+UPSTREAM_FIELD = re.compile(
+    r"(?:\*\*(Blocked by|Status):\*\*|(Blocked by|Status):)[ \t]*(.*)", re.IGNORECASE,
+)
+UPSTREAM_REFERENCE = re.compile(r"#?([0-9]+)(?::[ \t]*(\S.*))?")
+CHECKBOX = re.compile(r"[-+*][ \t]+\[[ xX]\][ \t]+\S.*")
 
 
 class PreflightError(Exception):
@@ -212,6 +218,77 @@ def ticket_dependencies(snapshot, tickets_by_path):
     return dependencies
 
 
+def upstream_ticket_body(markdown):
+    """Read ticket fields and criteria in the main body, before comments and other sections."""
+    markdown = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown, flags=re.DOTALL)
+    fence = None
+    for line in markdown.strip().splitlines()[1:]:
+        marker = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = None
+        elif marker:
+            fence = marker[1]
+        elif re.match(r" {0,3}#{1,6}(?:[ \t]|$)", line):
+            break
+        else:
+            yield line.rstrip()
+
+
+def upstream_ticket(ticket, heading, body, spec):
+    path = PurePosixPath(ticket["path"])
+    if path.parent != PurePosixPath(spec["path"]).parent / "issues":
+        raise PreflightError(f"{path} must be in the selected feature's issues directory.")
+    number = heading[1].lstrip("0")
+    prefix, separator, _ = path.stem.partition("-")
+    if not number or not separator or prefix.lstrip("0") != number:
+        raise PreflightError(f"{path} must have the same positive issue number in its filename and title.")
+
+    fields = {}
+    criteria = []
+    for line in body:
+        field = UPSTREAM_FIELD.fullmatch(line)
+        if field:
+            name = (field[1] or field[2]).casefold()
+            if name in fields:
+                raise PreflightError(f"{path} has more than one {name!r} field.")
+            fields[name] = field[3].strip()
+        elif fields.keys() >= {"blocked by", "status"} and CHECKBOX.fullmatch(line):
+            criteria.append(line)
+
+    for name in ("blocked by", "status"):
+        if not fields.get(name):
+            raise PreflightError(f"{path} needs a nonempty {name!r} field in the ticket body.")
+    if fields["status"].casefold() != "ready-for-agent":
+        raise PreflightError(f"{path} has status {fields['status']!r}. Select a ready-for-agent ticket.")
+    if not criteria:
+        raise PreflightError(f"{path} needs acceptance checkboxes in the ticket body.")
+    ticket["acceptance"] = "\n".join(criteria)
+    return number, heading[2].strip().casefold(), fields["blocked by"]
+
+
+def upstream_dependencies(ticket, blockers, tickets_by_number, tickets_by_title):
+    if blockers.casefold() in ("none", "none.", "none (can start immediately)"):
+        return []
+    dependencies = []
+    for reference in blockers.split(","):
+        reference = reference.strip()
+        matches = set(tickets_by_title.get(reference.casefold(), ()))
+        numbered = UPSTREAM_REFERENCE.fullmatch(reference)
+        if numbered:
+            issue = tickets_by_number.get(numbered[1].lstrip("0"))
+            if issue and (numbered[2] is None or numbered[2].strip().casefold() == issue[1]):
+                matches.add(issue[0])
+        if len(matches) != 1:
+            problem = "Ambiguous" if matches else "Unknown"
+            raise PreflightError(f"{problem} dependency {reference!r} in {ticket['path']}.")
+        dependency = matches.pop()
+        if dependency in dependencies:
+            raise PreflightError(f"Duplicate dependency {reference!r} in {ticket['path']}.")
+        dependencies.append(dependency)
+    return dependencies
+
+
 def require_acyclic(tickets):
     remaining = {ticket["id"]: set(ticket["depends_on"]) for ticket in tickets}
     while remaining:
@@ -229,6 +306,9 @@ def ticket_snapshots(checkout, names, spec):
         raise PreflightError("List one or more Markdown tickets.")
     tickets = []
     identifiers = set()
+    upstream_blockers = {}
+    tickets_by_number = {}
+    tickets_by_title = {}
     for name in names:
         ticket = markdown_snapshot(checkout, name, "Ticket")
         identifier = PurePosixPath(name).stem
@@ -238,11 +318,34 @@ def ticket_snapshots(checkout, names, spec):
             raise PreflightError(f"Ticket must have a unique filename and differ from the spec: {name}")
         identifiers.add(identifier)
         ticket["id"] = identifier
-        ticket["acceptance"] = ticket_section(ticket, "Acceptance criteria")
+        markdown = ticket["markdown"].replace("\r\n", "\n").strip()
+        heading = UPSTREAM_TITLE.fullmatch(markdown.splitlines()[0])
+        body = list(upstream_ticket_body(markdown)) if heading else []
+        has_blocker_field = any(
+            (field[1] or field[2]).casefold() == "blocked by"
+            for line in body if (field := UPSTREAM_FIELD.fullmatch(line))
+        )
+        headings = {match[1].casefold() for match in HEADING.finditer(markdown)}
+        has_legacy_sections = {"acceptance criteria", "blocked by"} <= headings
+        # The local blocker field takes precedence over legacy headings quoted in comments.
+        if heading and (has_blocker_field or not has_legacy_sections):
+            number, title, blockers = upstream_ticket(ticket, heading, body, spec)
+            if number in tickets_by_number:
+                raise PreflightError(f"Duplicate issue number {number!r} in {name}.")
+            tickets_by_number[number] = identifier, title
+            tickets_by_title.setdefault(title, []).append(identifier)
+            upstream_blockers[identifier] = blockers
+        else:
+            ticket["acceptance"] = ticket_section(ticket, "Acceptance criteria")
         tickets.append(ticket)
     tickets_by_path = {ticket["path"]: ticket["id"] for ticket in tickets}
     for ticket in tickets:
-        ticket["depends_on"] = ticket_dependencies(ticket, tickets_by_path)
+        if ticket["id"] in upstream_blockers:
+            ticket["depends_on"] = upstream_dependencies(
+                ticket, upstream_blockers[ticket["id"]], tickets_by_number, tickets_by_title,
+            )
+        else:
+            ticket["depends_on"] = ticket_dependencies(ticket, tickets_by_path)
     require_acyclic(tickets)
     return tickets
 

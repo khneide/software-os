@@ -52,6 +52,14 @@ class AfkPreflightTests(unittest.TestCase):
     def git(self, *arguments):
         return subprocess.check_output(["git", "-C", self.repo, *arguments], text=True)
 
+    def use_upstream_tickets(self):
+        fixture = self.repo / ".scratch/upstream-equipment"
+        shutil.copytree(FIXTURES / "upstream-equipment", fixture)
+        self.plan["spec"] = str((fixture / "spec.md").relative_to(self.repo))
+        tickets = sorted(fixture.glob("issues/*.md"))
+        self.plan["tickets"] = [str(path.relative_to(self.repo)) for path in tickets]
+        return tickets
+
     def invoke(self, action, *arguments, checkout=None, error=None):
         self.plan_file.write_text(json.dumps(self.plan), encoding="utf-8")
         result = subprocess.run(
@@ -93,6 +101,128 @@ class AfkPreflightTests(unittest.TestCase):
             self.assertEqual(artifact["sha256"], hashlib.sha256(raw).hexdigest())
             self.assertEqual(artifact["markdown"].encode(), raw)
         self.assertIn("prints `1` and exits 0", b["acceptance"])
+
+    def test_v3_definition_and_digest_match_pre_import_approval(self):
+        baseline = json.loads((FIXTURES / "v3-equipment-approval.json").read_text(encoding="utf-8"))
+        draft = self.invoke("prepare")
+        approval_fields = {
+            "checkout": str(self.repo),
+            "run_dir": str(self.run_dir),
+            "artifact_dir": str(self.run_dir / "artifacts"),
+            "worktree_root": str(self.run_dir / "worktrees"),
+            "checks": [[shutil.which("sh"), "./ci/check.sh"]],
+        }
+        expected = {**baseline["definition"], **approval_fields}
+        self.assertEqual(draft["definition"], expected)
+        afk = runpy.run_path(str(self.package / "scripts/afk.py"))
+        self.assertEqual(afk["definition_digest"](baseline["definition"]), baseline["approval_sha256"])
+        self.assertEqual(draft["approval_sha256"], afk["definition_digest"](expected))
+
+    def test_prepare_unchanged_upstream_output_and_recheck_source_bytes(self):
+        _, blocked, _ = self.use_upstream_tickets()
+        draft = self.invoke("prepare")
+        definition = draft["definition"]
+        a, b, c = definition["tickets"]
+        self.assertEqual([a["depends_on"], b["depends_on"], c["depends_on"]], [[], [a["id"]], []])
+        self.assertIn("strictly earlier than the supplied date", b["acceptance"])
+        self.assertIn("- [ ] An empty database prints zero.", a["acceptance"])
+        for artifact in [definition["spec"], a, b, c]:
+            raw = (self.repo / artifact["path"]).read_bytes()
+            self.assertEqual(artifact["markdown"].encode("utf-8"), raw)
+            self.assertEqual(artifact["sha256"], hashlib.sha256(raw).hexdigest())
+        approval = draft["approval_sha256"]
+        self.assertEqual(self.invoke("preflight", "--approval", approval)["definition"], definition)
+        blocked.write_bytes(blocked.read_bytes().replace(b"\n", b"\r\n"))
+        self.invoke("preflight", "--approval", approval, error="Stale or mismatched approval")
+
+    def test_upstream_multiple_blockers_by_number_and_title(self):
+        _, blocked, _ = self.use_upstream_tickets()
+        blocked.write_text(
+            blocked.read_text(encoding="utf-8")
+            .replace("**Blocked by:** 01: Count all loans", "Blocked by: #1, Document the database location")
+            .replace("**Status:**", "Status:"),
+            encoding="utf-8",
+        )
+        a, b, c = self.invoke("prepare")["definition"]["tickets"]
+        self.assertEqual(b["depends_on"], [a["id"], c["id"]])
+
+    def test_upstream_refuses_invalid_blockers_before_dispatch(self):
+        a, b, c = self.use_upstream_tickets()
+        original = b.read_text(encoding="utf-8")
+        for reference, error in (
+            ("99", "Unknown dependency"),
+            ("01: Wrong title", "Unknown dependency"),
+            ("01, Count all loans", "Duplicate dependency"),
+            ("02", "Dependency cycle"),
+        ):
+            with self.subTest(reference=reference):
+                b.write_text(original.replace("01: Count all loans", reference), encoding="utf-8")
+                self.invoke("launch", "--approval", "0" * 64, error=error)
+        b.write_text(original.replace("01: Count all loans", "Count all loans"), encoding="utf-8")
+        c.write_text(
+            c.read_text(encoding="utf-8").replace("# 03: Document the database location", "# 03: Count all loans"),
+            encoding="utf-8",
+        )
+        self.invoke("prepare", error="Ambiguous dependency")
+        b.write_text(original, encoding="utf-8")
+        self.assertEqual(self.invoke("prepare")["definition"]["tickets"][1]["depends_on"], [a.stem])
+
+    def test_upstream_rejects_duplicate_issue_numbers_and_cross_feature_input(self):
+        a, _, c = self.use_upstream_tickets()
+        duplicate = c.with_name("001-other-ticket.md")
+        duplicate.write_text(
+            c.read_text(encoding="utf-8").replace("# 03: ", "# 001: "), encoding="utf-8",
+        )
+        self.plan["tickets"][2] = str(duplicate.relative_to(self.repo))
+        self.invoke("prepare", error="Duplicate issue number")
+        other = a.parent.parent.with_name("another-feature") / "issues" / a.name
+        other.parent.mkdir(parents=True)
+        shutil.copyfile(a, other)
+        self.plan["tickets"][2] = str(other.relative_to(self.repo))
+        self.plan["tickets"].pop(0)
+        self.invoke("prepare", error="selected feature's issues directory")
+
+    def test_upstream_ineligible_or_missing_status_requires_scope_correction(self):
+        a, _, _ = self.use_upstream_tickets()
+        original = a.read_text(encoding="utf-8")
+        for status in ("resolved", "closed", "needs-info", "ready-for-human", "claimed"):
+            with self.subTest(status=status):
+                a.write_text(original.replace("ready-for-agent", status), encoding="utf-8")
+                self.invoke("prepare", error=f"has status {status!r}")
+        a.write_text(original.replace("**Status:** ready-for-agent\n", ""), encoding="utf-8")
+        self.invoke("prepare", error="needs a nonempty 'status' field")
+        a.write_text(
+            original.replace("ready-for-agent", "resolved")
+            + "\n## Comments\n\n## Acceptance criteria\n\n- [ ] An old requirement\n\n## Blocked by\n\nNone.\n",
+            encoding="utf-8",
+        )
+        self.invoke("prepare", error="has status 'resolved'")
+
+    def test_numbered_v3_title_with_legacy_sections_still_uses_relative_links(self):
+        a, b, _ = (self.repo / name for name in self.plan["tickets"])
+        b.write_text(
+            b.read_text(encoding="utf-8").replace("# B. ", "# 02: "), encoding="utf-8",
+        )
+        self.assertEqual(self.invoke("prepare")["definition"]["tickets"][1]["depends_on"], [a.stem])
+
+    def test_upstream_ignores_unrelated_checkboxes_and_fields(self):
+        a, _, _ = self.use_upstream_tickets()
+        original = a.read_text(encoding="utf-8")
+        template = (
+            "- [ ] This is part of the description.\n\n"
+            "```md\n**Status:** resolved\n- [ ] This is an example.\n```\n\n"
+            "<!-- **Blocked by:** 99\n- [ ] This is a hidden comment. -->\n\n"
+            "**Blocked by:**"
+        )
+        annotated = (
+            original.replace("**Blocked by:**", template)
+            + "\n## Comments\n\n**Status:** closed\n- [ ] This is a conversation.\n"
+        )
+        a.write_text(annotated, encoding="utf-8")
+        acceptance = self.invoke("prepare")["definition"]["tickets"][0]["acceptance"]
+        self.assertEqual(acceptance, original.split("\n\n")[-1].strip())
+        a.write_text(annotated.replace(acceptance, ""), encoding="utf-8")
+        self.invoke("prepare", error="needs acceptance checkboxes")
 
     def test_missing_or_stale_approval_fails_before_any_write(self):
         self.invoke("preflight", error="Missing owner approval")
