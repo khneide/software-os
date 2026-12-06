@@ -86,6 +86,27 @@ def git_with_initialization_break(checkout, *args):
     return result
 
 
+real_publish = coordinator.publish_directory
+def wait_for_publication_test(marker, release):
+    (root / marker).touch()
+    deadline = time.monotonic() + 10
+    while not (root / release).is_file():
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Test did not release the staged run.')
+        time.sleep(.02)
+
+
+def publish_with_break(staging, destination):
+    if mode == 'before-publication':
+        stop()
+    if mode == 'stage-race':
+        wait_for_publication_test(f'staged-{os.getpid()}', 'publish-staged')
+    real_publish(staging, destination)
+    if mode == 'after-publication':
+        wait_for_publication_test('run-published', 'stop-after-publication')
+        stop()
+
+
 real_update = coordinator.update_ref
 def update_with_break(checkout, ref, sha, expected):
     a_candidate = ref == definition['ticket_ref_prefix'] + '/a/1'
@@ -98,6 +119,7 @@ def update_with_break(checkout, ref, sha, expected):
 
 
 coordinator.local_git = git_with_initialization_break
+coordinator.publish_directory = publish_with_break
 coordinator.update_ref = update_with_break
 if mode == 'resume-expired':
     current_time = time.time()
@@ -163,6 +185,103 @@ class RecoveryTests(unittest.TestCase):
                 return
             time.sleep(.02)
         self.fail(description)
+
+    def staged_runs(self):
+        return list(self.root.glob(".software-os-run-*"))
+
+    def assert_initial_record(self, state):
+        self.assertEqual(state["status"], "initializing")
+        self.assertEqual(state["approval_sha256"], self.approval)
+        definition = state["definition"]
+        self.assertEqual(definition["run_dir"], str(self.run_dir))
+        self.assertEqual(definition["artifact_dir"], str(self.run_dir / "artifacts"))
+        self.assertEqual(definition["worktree_root"], str(self.run_dir / "worktrees"))
+        self.assertNotIn(".software-os-run-", json.dumps(state))
+        self.assertIsNone(state["integration_sha"])
+        self.assertEqual(local_git(self.checkout, "for-each-ref", self.integration_ref), "")
+        self.assertFalse((self.root / "dispatches.jsonl").exists())
+
+    def initialization_messages(self):
+        return [
+            line for line in local_git(self.checkout, "reflog", "show", "--format=%gs", self.integration_ref).splitlines()
+            if line.startswith("Initialize Software OS run ")
+        ]
+
+    def test_kill_before_run_publication_allows_same_approval_to_launch(self):
+        self.invoke("before-publication", -signal.SIGKILL)
+        self.assertFalse(self.run_dir.exists())
+        staging, = self.staged_runs()
+        interrupted = json.loads((staging / "artifacts/run.json").read_text())
+        self.assert_initial_record(interrupted)
+
+        done = self.invoke("launch")
+        self.assertEqual(done["status"], "tickets_verified")
+        self.assertNotEqual(done["run_id"], interrupted["run_id"])
+        self.assertEqual(self.staged_runs(), [staging])
+        self.assertEqual(self.initialization_messages(), [f"Initialize Software OS run {done['run_id']}"])
+
+    def test_kill_after_run_publication_resumes_initial_journal(self):
+        process = self.start("after-publication")
+        self.wait_for((self.root / "run-published").is_file, "The launch did not publish the staged run.")
+        interrupted = self.read_state()
+        self.assert_initial_record(interrupted)
+        self.assertEqual(self.staged_runs(), [])
+        self.assertTrue((self.run_dir / "execution/software-os/scripts/afk.py").is_file())
+        self.assertTrue((self.run_dir / "worktrees").is_dir())
+        self.assertIn("holds this run's lock", self.invoke("resume", 1))
+        self.assertEqual(self.read_state(), interrupted)
+        (self.root / "stop-after-publication").touch()
+        _, stderr = process.communicate(timeout=15)
+        self.assertEqual(process.returncode, -signal.SIGKILL, stderr)
+
+        done = self.invoke("resume-final")
+        self.assertEqual(done["status"], "tickets_verified")
+        self.assertEqual(done["run_id"], interrupted["run_id"])
+        self.assertEqual(done["deadline_at"], interrupted["deadline_at"])
+        self.assertEqual(self.initialization_messages(), [f"Initialize Software OS run {done['run_id']}"])
+        report = json.loads(Path(done["handback"]["handback"]).read_text())
+        self.assertEqual(report["journal"], str(self.run_dir / "artifacts/run.json"))
+        self.assertIn(self.approval, report["resume_command"])
+        self.assertIn(str(self.plan_file), report["resume_command"])
+        self.assertNotIn(".software-os-run-", json.dumps(report["resume_command"]))
+
+    def test_competing_launches_publish_one_identity_and_initialize_once(self):
+        first, second = self.start("stage-race"), self.start("stage-race")
+        self.wait_for(lambda: len(list(self.root.glob("staged-*"))) == 2, "Both launches did not stage a run.")
+        self.assertFalse(self.run_dir.exists())
+        self.assertEqual(len(self.staged_runs()), 2)
+        (self.root / "publish-staged").touch()
+        processes = {process: process.communicate(timeout=15) for process in (first, second)}
+        self.assertCountEqual([process.returncode for process in processes], [0, 1], processes)
+        for process, (stdout, stderr) in processes.items():
+            if process.returncode == 0:
+                self.assertEqual(json.loads(stdout), self.read_state())
+            else:
+                self.assertIn("Use a fresh run directory", stderr)
+        state = self.read_state()
+        self.assertEqual(state["status"], "tickets_verified")
+        self.assertEqual(self.initialization_messages(), [f"Initialize Software OS run {state['run_id']}"])
+        self.assertEqual(self.staged_runs(), [])
+
+    def test_publication_keeps_empty_and_nonempty_destinations_created_after_preflight(self):
+        for occupied in (False, True):
+            with self.subTest(occupied=occupied):
+                self.setUp()
+                process = self.start("stage-race")
+                self.wait_for(lambda: any(self.root.glob("staged-*")), "The launch did not stage a run.")
+                self.run_dir.mkdir()
+                unrelated = self.run_dir / "unrelated"
+                if occupied:
+                    unrelated.write_text("Keep this directory.")
+                before = self.run_dir.stat()
+                (self.root / "publish-staged").touch()
+                _, stderr = process.communicate(timeout=15)
+                self.assertEqual(process.returncode, 1, stderr)
+                self.assertIn("Use a fresh run directory", stderr)
+                self.assertTrue(os.path.samestat(before, self.run_dir.stat()))
+                self.assertEqual(list(self.run_dir.iterdir()), [unrelated] if occupied else [])
+                self.assertEqual(self.staged_runs(), [])
+                self.assertEqual(local_git(self.checkout, "for-each-ref", self.integration_ref), "")
 
     def test_actual_kill_after_git_change_resumes_exact_a_then_b_and_is_idempotent(self):
         self.invoke("after-integration", -signal.SIGKILL)

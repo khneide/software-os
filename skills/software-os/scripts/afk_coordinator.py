@@ -1,9 +1,14 @@
 """Schedule and integrate tickets for one approved Software OS run."""
 
 from contextlib import contextmanager
+import ctypes
+import errno
 import fcntl
 import os
 from pathlib import Path
+import shutil
+import sys
+from tempfile import mkdtemp
 import time
 from uuid import uuid4
 
@@ -45,6 +50,44 @@ def sync_directory(directory):
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def sync_staged_directories(directory):
+    for entry in directory.iterdir():
+        if entry.is_dir():
+            sync_staged_directories(entry)
+    sync_directory(directory)
+
+
+def publish_directory(staging, destination):
+    """Atomically publish a directory while keeping any occupied destination intact."""
+    library = ctypes.CDLL(None, use_errno=True)
+    source = os.fsencode(staging)
+    target = os.fsencode(destination)
+    unsupported = "This host or filesystem does not support exclusive run directory publication."
+    try:
+        if sys.platform == "darwin":
+            rename = library.renamex_np
+            rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+            rename.restype = ctypes.c_int
+            result = rename(source, target, 0x4)  # RENAME_EXCL
+        elif sys.platform == "linux":
+            rename = library.renameat2
+            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            rename.restype = ctypes.c_int
+            result = rename(-100, source, -100, target, 1)  # AT_FDCWD, RENAME_NOREPLACE
+        else:
+            raise CoordinationError(unsupported)
+    except AttributeError as error:
+        raise CoordinationError(unsupported) from error
+    if result == 0:
+        return
+    error = ctypes.get_errno()
+    if error in (errno.EEXIST, errno.ENOTEMPTY):
+        raise CoordinationError(f"Use a fresh run directory: {destination}")
+    if error in (errno.ENOSYS, errno.ENOTSUP, errno.EINVAL):
+        raise CoordinationError(unsupported)
+    raise OSError(error, os.strerror(error), str(destination))
 
 
 def new_state(definition, approval):
@@ -349,17 +392,26 @@ def stage_launch(checkout, plan_file, approval):
     if definition["execution"] != execution:
         raise PreflightError("The execution bundle changed after approval. Prepare the run again.")
     directory = Path(definition["run_dir"])
-    directory.mkdir(mode=0o700)
-    sync_directory(directory.parent)
-    with run_lock(directory):
-        retain(directory / "execution", files)
-        entry = verify(definition)
-        coordinator = Coordinator(new_state(definition, approval), None, plan_file)
-        coordinator.artifacts.mkdir(mode=0o700)
-        coordinator.worktrees.mkdir(mode=0o700)
-        sync_directory(directory)
-        coordinator.save()
-    return entry
+    staging = Path(mkdtemp(prefix=".software-os-run-", dir=directory.parent))
+    try:
+        # The held lock moves with the directory, so a concurrent resume cannot
+        # start scheduling before the published name is durable.
+        with run_lock(staging):
+            retain(staging, files)
+            entry = verify(definition, staging_root=staging).relative_to(staging)
+            artifacts = staging / Path(definition["artifact_dir"]).name
+            worktrees = staging / Path(definition["worktree_root"]).name
+            artifacts.mkdir(mode=0o700)
+            worktrees.mkdir(mode=0o700)
+            write_receipt(artifacts / "run.json", new_state(definition, approval))
+            sync_staged_directories(staging)
+            publish_directory(staging, directory)
+            sync_directory(directory.parent)
+    except BaseException:
+        if staging.exists():
+            shutil.rmtree(staging)
+        raise
+    return directory / entry
 
 
 def launch(checkout, plan_file, approval, adapter=None, *, finalize=None, staged=False):

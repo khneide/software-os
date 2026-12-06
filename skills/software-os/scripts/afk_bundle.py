@@ -5,8 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
-from tempfile import mkdtemp
 
 from afk import PreflightError, unique_fields
 
@@ -109,27 +107,23 @@ def describe(files):
     return {name: {"sha256": content[name], "executable": executable} for name, (_, executable) in files.items()}
 
 
-def retain(directory, files):
-    """Publish a complete snapshot before the run starts dispatching."""
-    temporary = Path(mkdtemp(prefix=".execution-", dir=directory.parent))
-    try:
-        for relative, (contents, executable) in files.items():
-            destination = temporary / relative
-            destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            with destination.open("xb") as output:
-                output.write(contents)
-                output.flush()
-                # A stopped coordinator must leave the bytes available to the next process.
-                os.fsync(output.fileno())
-            destination.chmod(0o500 if executable else 0o400)
-        temporary.rename(directory)
-    finally:
-        if temporary.exists():
-            shutil.rmtree(temporary)
+def retain(staging_root, files):
+    """Write a complete snapshot inside the private run staging directory."""
+    directory = staging_root / "execution"
+    directory.mkdir(mode=0o700)
+    for relative, (contents, executable) in files.items():
+        destination = directory / relative
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with destination.open("xb") as output:
+            output.write(contents)
+            output.flush()
+            os.fchmod(output.fileno(), 0o500 if executable else 0o400)
+            os.fsync(output.fileno())
 
 
-def verify(definition):
-    directory = Path(definition["run_dir"]) / "execution"
+def verify(definition, *, staging_root=None):
+    root = Path(definition["run_dir"]) if staging_root is None else staging_root
+    directory = root / "execution"
     try:
         actual = describe(scan(directory))
     except (OSError, PreflightError) as error:

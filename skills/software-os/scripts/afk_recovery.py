@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from afk import COMMIT_ID, PreflightError, resolve_definition, resume_record, unique_fields, verify_approval
 from afk_bundle import require_running_release, verify
-from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, update_ref
+from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, sync_directory, update_ref
 from afk_worker import CodexAdapter, WorkerError, local_git
 
 
@@ -166,6 +166,8 @@ class Recovery:
             if latest != f"{base}\0{coord.initialization_message()}":
                 raise CoordinationError("The initial integration ref has no matching run receipt. Its tip was preserved.")
         self.require_runtime()
+        # The launcher may have stopped after the rename but before its parent sync.
+        sync_directory(Path(self.definition["run_dir"]).parent)
         self.prove_authority()
         if observed is None:
             coord.initialize_integration()
