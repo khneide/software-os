@@ -32,6 +32,17 @@ Selecting a single child ticket works the same way. The developer initiates ever
 
 ## Import design
 
+### GitHub CLI setup
+
+Check for `gh` when the developer requests a live GitHub import. Local Markdown runs, resume from a saved snapshot, and tests with a fake `gh` can proceed without an installed GitHub CLI.
+
+- If `gh` is missing, show the exact install command for the developer’s platform and ask permission to run it. On approval, install it and verify that `gh --version` succeeds. If the developer declines, stop the import.
+- If sign-in is needed, guide the developer through `gh auth login --hostname github.com` in their terminal. Once signed in, verify read access to the requested issues and continue the original import. If the account lacks access, identify the repository and report the failed read.
+
+The interactive Software OS procedure handles setup and permission. Direct importer calls return an actionable setup error so scripts and unattended calls never wait on a prompt.
+
+### Import command
+
 **One new command on the local host.** The installed skill would invoke the following proposed command. `skill_dir` is the installed Software OS skill directory. The authenticated `gh` CLI needs read access to the selected repository’s issues.
 
 ```sh
@@ -78,6 +89,8 @@ Sort by stable identifiers, use deterministic rendering, and exclude the local c
 | 2. Produce AFK inputs | Add deterministic rendering and atomic publication. Reuse `markdown_snapshot` and `ticket_snapshots` for validation. | A standalone issue yields one runnable ticket, and an open blocker prevents its launch. The three-ticket graph and multiline acceptance criteria survive a round trip. Repeated imports reuse identical bytes. An edited brief or changed choice of acceptance statements changes the snapshot. Quoted headings in comments cannot add blockers. Missing, closed, conflicting and cyclic dependencies exercise the rules above. |
 | 3. Connect the installed workflow | Update the skill entry, AFK procedure and README with the interaction above, both tracker formats, and handback lookup. Feed the generated paths to the existing plan builder procedure. | From a clean installation, prepare the definition, approve its exact digest, launch, interrupt and resume locally with GitHub access disabled for the run. A modified local snapshot stops recovery. Existing local Markdown runs and schema-1/schema-2 recovery pass. |
 | 4. Verify against GitHub | Run a standalone bug, a standalone refactor, and the three-ticket equipment feature from GitHub in a designated test repo. Run the unit suite and offline SOP checks. Record source IDs, digests, dependency order, verified SHAs, checks and review. | The bug regression fails on the base and passes on the fix. The refactor preserves public behavior and achieves the requested structural change. The feature retains the expected graph and CLI behavior. Each handback maps outcomes to the original issues. Compare tracker state before and after the AFK runs to verify read-only behavior. |
+
+For slice 3, exercise a missing CLI with installation both approved and declined, an installed CLI needing sign-in, and an authenticated account lacking read access. Verify that successful setup resumes the original import and local Markdown runs skip setup entirely.
 
 Use `python3 -m unittest discover -s tests` and `python3 scripts/evaluate_sop.py check` for the regression gates. Reuse the equipment fixture and existing installed-release pilot for the end-to-end comparison. [Equipment fixture](fixtures/upstream-equipment/README.md) · [Installed-release evaluation](sop-release-evaluation.md)
 
