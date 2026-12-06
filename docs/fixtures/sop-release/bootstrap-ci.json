@@ -1,0 +1,10 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "red / result_code": 2,
+    "red / command_exit_code": 1,
+    "green / result_code": 0,
+    "green / command_exit_code": 0
+  }
+}
