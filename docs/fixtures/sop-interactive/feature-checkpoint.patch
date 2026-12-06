@@ -1,0 +1,42 @@
+diff --git a/test.js b/test.js
+index 08e197e..b40c5b3 100644
+--- a/test.js
++++ b/test.js
+@@ -228,0 +229,37 @@ testClearQueueRejects('limitFunction exposes clearQueue', async t => {
++test('limitFunction exposes live read-only counts', async t => {
++	let releaseFirst;
++	const firstRelease = new Promise(resolve => {
++		releaseFirst = resolve;
++	});
++	let releaseSecond;
++	const secondRelease = new Promise(resolve => {
++		releaseSecond = resolve;
++	});
++
++	const limitedFunction = limitFunction(async (value, release) => {
++		await release;
++		return value;
++	}, {concurrency: 1});
++	const counts = () => [limitedFunction.activeCount, limitedFunction.pendingCount];
++	const idleCounts = counts();
++
++	const first = limitedFunction('first', firstRelease);
++	const second = limitedFunction('second', secondRelease);
++	await Promise.resolve();
++	const queuedCounts = counts();
++
++	releaseFirst();
++	const firstResult = await first;
++	const promotedCounts = counts();
++	releaseSecond();
++	const secondResult = await second;
++
++	t.deepEqual(queuedCounts, [1, 1]);
++	t.deepEqual(idleCounts, [0, 0]);
++	t.deepEqual(promotedCounts, [1, 0]);
++	t.deepEqual(counts(), [0, 0]);
++	t.deepEqual([firstResult, secondResult], ['first', 'second']);
++	t.false(Reflect.set(limitedFunction, 'activeCount', 42));
++	t.false(Reflect.set(limitedFunction, 'pendingCount', 42));
++});
++

@@ -7,9 +7,7 @@ description: Triage reports, plan and deliver multi-ticket features, bootstrap p
 
 ## Behavioral test review
 
-An explicit request for a review applies to that task alone. Read the bundled [TDD guide](references/tdd/guide.md) and its [test examples](references/tdd/tests.md). Inspect the proposed assertion against the project's public behavior and existing tests. Consult the guide's [mocking guidance](references/tdd/mocking.md) when relevant.
-
-The upstream guide also refers to a separate `codebase-design` skill for interface design. For this review, identify the public interface from the project's documentation and callers. Ask the user if the expected behavior remains ambiguous. The bundled references and their [MIT license](references/tdd/LICENSE) come from Matt Pocock's `mattpocock/skills` at `f72828b1963140a33111a18bb3c4c64ebac305bc`.
+For a review of a proposed test, use the [test review procedure](references/interactive.md#test-review). This applies to the requested review only.
 
 ## Repository enrollment for Codex
 
@@ -39,6 +37,10 @@ Resolve the intended project, target location if relevant, desired outcome, and 
 | Add or intentionally change observable behavior | [Feature](references/interactive.md#feature) |
 | Correct observed behavior against an established expectation | [Bug fix](references/interactive.md#bug-fix) |
 | Improve structure while preserving observable behavior | [Refactor](references/interactive.md#refactor) |
+| Plan a wide mechanical migration across callers | [Wide migration](references/interactive.md#wide-migration) |
+| Survey the architecture for design opportunities | [Architecture assessment](references/interactive.md#architecture-assessment) |
+| Review a proposed change | [Code review](references/interactive.md#code-review) |
+| Resume a routine change from its handoff | [Resume](references/interactive.md#resume) |
 | Resolve material ambiguity in a scoped change | [Discovery](references/discovery.md) |
 
 For a routine change in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small.

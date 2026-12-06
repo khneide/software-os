@@ -44,7 +44,7 @@ class InstallCodexTests(unittest.TestCase):
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertFalse((self.skills / "software-os").is_symlink())
-        self.assertTrue((self.skills / "software-os" / "references/tdd/guide.md").is_file())
+        self.assertFalse((self.skills / "software-os" / "references/tdd").exists())
         self.assertEqual((self.upstream / "LICENSE").read_bytes(), (VENDOR / "LICENSE").read_bytes())
         self.assertSetEqual(
             {path.name for path in self.upstream.iterdir() if path.is_dir()}, set(LOCK["skills"])

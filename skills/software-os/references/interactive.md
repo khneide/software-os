@@ -18,30 +18,72 @@ Use the project's authoritative docs or tracker for project knowledge, decisions
 
 ## Onboarding
 
-Read the repository's own guidance, build and dependency configuration, and CI. Trace the components relevant to the requested work. Record the project purpose, relevant entry points and boundaries, domain terms, conventions and authoritative sources, and how the project sets up and validates changes. Include each check's scope, working directory, command, and result or reason it is pending. Preserve any known limitations as part of the baseline.
-
-Onboarding alone ends with this project record. For a change request, continue into the selected workflow once the relevant context and baseline are understood.
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Establish a baseline | Target checkout, project guidance, build and dependency configuration, CI, relevant code and tests | Follow project context and rigor. Trace the requested entry points and boundaries. | Project purpose, domain terms, authoritative sources, commands, results and limitations in the session or requested project record | A fresh reader can find the relevant code and run each named check from its indicated directory. Continue into the requested change or return the baseline for onboarding alone. |
 
 ## Small change
 
-Confirm the expected result, locate the smallest responsible area, and make the targeted edit. Run the corresponding check and review the diff. Apply stronger checks if the risk warrants them. If the expected result depends on a new feature, a bug fix, or unresolved intent, use the corresponding workflow.
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Make the edit | Confirmed local correction, target file and project guidance | Apply the smallest edit, run the targeted check and inspect the diff. Use the feature, bug or refactor route if the outcome calls for it. | Local diff, targeted check and concise result in the session | Confirm the requested text or equivalent low-risk outcome, and check scope against the diff. |
 
 ## Feature
 
-Write down the user-visible outcome, acceptance examples, and any compatibility constraints that affect the work. Resolve material ambiguity through [discovery](discovery.md). Reuse the existing interface and project conventions where they support the agreed behavior. For broader work, sequence testable slices so each change has an observable result.
-
-Use the bundled [TDD guide](tdd/guide.md) and [test examples](tdd/tests.md) for public behavior and incremental red-to-green changes where feasible. The accepted contract and established project interfaces can identify the test boundary. Discuss missing or consequential interface choices with the owner. Check the acceptance examples, relevant neighboring behavior, and the diff.
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Set the boundary | User goal, relevant project records and public interface | Settle consequential decisions through [discovery](discovery.md). Confirm the test seam using pinned `tdd`. Consult `codebase-design` if the interface or seam needs design. | Acceptance examples, compatibility boundaries and confirmed seam in the cited spec, task record or conversation | Match each example to the intended public outcome. Reuse an already confirmed seam. |
+| Implement behavior | Accepted examples and seam, baseline and project checks | Run pinned `tdd` for the observable slice. Record limitations if test-first work is infeasible. | Local changes and focused check results in the checkout and session or task record | Verify the accepted examples and neighboring behavior using project checks. |
 
 ## Bug fix
 
-Identify expected behavior from the request and project evidence. Reproduce the symptom with the smallest representative input and determine its cause before making a fix. Use a focused test or project command that demonstrates the failure. Where practical, add a regression test through the public behavior and confirm that it fails for the expected reason before applying the fix. Follow the bundled [TDD guide](tdd/guide.md) and [test examples](tdd/tests.md) for the test loop. Re-run the reproduction and relevant regression checks after the change. If reproduction or a persistent regression test is infeasible, record what prevented it and what evidence is available. [Upstream bug diagnosis](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/engineering/diagnosing-bugs/SKILL.md)
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Diagnose | Report with expected and actual results, project evidence and baseline | Run pinned `diagnosing-bugs` to reproduce and establish the cause. | Reproduction command, observed symptom and cause in the session or project issue | The reproduction fails for the reported behavior. Record unavailable evidence when reproduction cannot be established. |
+| Fix and verify | Reproduction, known cause, expected public behavior and agreed seam | Use `tdd` for the regression at the confirmed public seam and continue the diagnosis skill through verification and cleanup. | Local fix, regression and rerun results in the checkout and session or project issue | The original repro and available regression pass. Review neighboring behavior and record any evidence gaps. |
 
 ## Refactor
 
-Identify the structural improvement and the observable behavior that must stay stable. Establish the behavioral baseline first. If a relevant invariant lacks coverage, use the bundled [test examples](tdd/tests.md) to capture it through the public interface with a characterization test or a repeatable check. Make incremental structural edits and rerun the same checks. Inspect the diff for changes to observable behavior, including the public interface, errors, and ordering where applicable. Route any intended behavior change through the corresponding feature or bug workflow. [Upstream interface design](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/engineering/codebase-design/SKILL.md)
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Characterize | Requested structural outcome, current public interface, callers and tests | Identify invariants from project evidence and run the baseline. If needed, use `tdd` at an agreed seam for characterization. | Named invariants, commands and baseline results in the session or project record | Confirm the checks exercise the affected public behavior, including error and ordering semantics where relevant. |
+| Restructure | Established invariants, structural goal and project baseline | Consult `codebase-design` for the design and seam decisions that apply. Keep edits incremental and rerun the same checks. | Refactor diff and comparable results in the checkout and session or project record | Inspect the diff and confirm the same observable results before and after. Route intended behavior changes as features or fixes. |
+
+## Wide migration
+
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Plan migration | Agreed old and new forms, affected callers, invariants and project tracker policy | Use [feature planning](discovery.md#feature-planning) at ticketing if a migration spec exists, or at specification with the settled decisions. Use the wide-refactor guidance in pinned `to-tickets`. Confirm the breakdown and publication authority with the owner. | Expand, migrate and contract tickets with acceptance criteria and blocker links in the configured tracker or requested draft | Expansion is ready first, each migration batch depends on expansion, and contraction depends on every migration batch. Where separate batches cannot stay green, verify the shared integration plan and final verification dependency instead. |
+
+## Architecture assessment
+
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Survey design | User's area of interest, recent changes, glossary and ADRs | Run pinned `improve-codebase-architecture` and its design dependency. Stop at findings for an assessment-only request. Confirm scope before exploring a selected design or writing project decisions. | Evidence-linked options and benefits in the upstream report | Each option identifies the affected code and design friction. A selected design or migration can refer to the report and existing project decisions. |
+
+## Test review
+
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Review the proposed test | Proposed test or diff, expected behavior, public interface and existing tests | Use pinned `tdd` and its installed test examples and relevant mocking guidance. Consult `codebase-design` for a disputed seam. Ask about any behavior the project evidence leaves unclear. | Findings and rationale in the conversation or requested review location | Each finding explains what behavior the assertion catches or misses. Stop at review and preserve the proposed change. |
+
+Use the [installed upstream procedure](discovery.md#run-an-installed-upstream-stage) for each skill above and below. Preserve the authorized outcome and stopping point when using its guidance.
+
+## Code review
+
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Review the change | Requested diff and scope, governing repository standards and linked issue or spec | Run pinned `code-review` when requested or when the scope or project calls for independent review. Use the local acceptance record when there is no tracker spec. | Findings against standards and requested behavior in the session or authorized review destination | Match findings to the reviewed diff and requirements. A review-only request ends with findings. An implementation request addresses applicable findings and reruns affected checks. |
 
 ## Verification and handback
 
-Run the relevant project checks in the target checkout. Review the full change, including new files, for both project standards and the requested behavior. Record the exact commands actually run, their working directories when needed, and their outcomes. Distinguish baseline failures, introduced failures, and checks that could not run. Investigate and correct introduced failures within scope. If required evidence is missing, describe the incomplete result and what would resolve it. [Upstream code review](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/engineering/code-review/SKILL.md)
+| Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
+| --- | --- | --- | --- | --- |
+| Verify | Checkout with the changed files, baseline, acceptance examples or invariants and applicable gates | Review the full diff and run the project checks. Distinguish baseline failures, introduced failures and checks that could not run. Recheck any correction. | Exact commands, working directories and outcomes in the session or project record | Compare results against the acceptance criteria and baseline. Keep incomplete or missing evidence visible. |
+| Return or hand off | Authoritative task references, project Git state, scoped diff, decisions, checks and remaining work | Keep a proportionate session summary for routine completion. For interrupted work or a requested fresh-session handoff, run pinned `handoff`, then place or reference its output at the authorized task location. | Handback links the inputs and records the scope, state, methodology and dependency revisions when known, actual commands and results, and next action. Redact sensitive data. | A fresh session can open the named inputs, reconcile Git state, repeat the relevant check and continue. |
 
-Keep the handback proportional. Include the workflow, scope and outcome, decisions or assumptions that affected the work, project Git state and change location, evidence against acceptance or behavior invariants, exact checks and results, and any remaining work or next action. For work another session may resume, save this record in the project's authorized task location or local Markdown. Reference the authoritative requirements and relevant files. Record the methodology and dependency revisions when known alongside the project Git revision. Redact secrets. Reconcile the recorded state with the checkout before resuming. Return verified local changes and follow the project's convention for commits. [Upstream handoff](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/productivity/handoff/SKILL.md)
+Follow the project's review and commit policy. Commit only when the requested workflow and project policy authorize it. Review or handoff alone supplies no authority to change code, commit, push or publish tracker updates.
+
+## Resume
+
+Open the supplied handoff and its authoritative task references. Check the recorded checkout, revision, existing diff and project policy against current state. Reproduce the recorded behavior or pending check where practical, then continue at the named stage under the current authority. Report any material mismatch before making an affected change.

@@ -108,7 +108,7 @@ Investigate Matt's implement-spec and Sandcastle approaches before implementing 
 
 ### 5.3 Skill format and the first tested integration
 
-The Agent Skills specification defines a directory with a `SKILL.md` entry and optional resources. The behavioral test review uses that boundary directly. Its inputs are a proposed test, the project's public interface, existing tests and the bundled TDD references. An agent that can read those inputs can apply the review instructions with its own tools. [Agent Skills specification](https://agentskills.io/specification) · [Software OS entry](skills/software-os/SKILL.md)
+The Agent Skills specification defines a directory with a `SKILL.md` entry and optional resources. Behavioral test review uses the proposed test, the project's public interface and existing tests, and the installed `tdd` skill at the Software OS dependency pin. [Agent Skills specification](https://agentskills.io/specification) · [Software OS entry](skills/software-os/SKILL.md)
 
 Codex discovers repository skills under `.agents/skills/`. Its `agents/openai.yaml` policy controls implicit invocation. The enrollment helper writes a versioned section to the root `AGENTS.md`, checks for a higher-priority `AGENTS.override.md`, and warns about Codex's default instruction size limit. These behaviors belong to the Codex integration. The two pilot repositories used Codex CLI `0.174.0`. [Codex skill discovery and invocation](https://developers.openai.com/codex/skills/) · [Codex project instructions](https://developers.openai.com/codex/guides/agents-md/) · [Milestone 2 pilot](#milestone-2-result)
 
