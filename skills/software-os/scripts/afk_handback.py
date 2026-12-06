@@ -10,7 +10,8 @@ import sys
 from tempfile import NamedTemporaryFile
 
 from afk import (
-    GITHUB_TICKET_MARKER, PreflightError, offline_environment, require_fields, unique_fields, write_git_patch,
+    GITHUB_TICKET_MARKER, PreflightError, exact_check, offline_environment, require_fields, unique_fields,
+    write_git_patch,
 )
 from afk_coordinator import CoordinationError, direct_ref_tip
 from afk_review import (
@@ -248,24 +249,23 @@ def final_checks(coordinator, name, revision):
     if coordinator.adapter is None:
         coordinator.adapter = CodexAdapter()
     receipt = coordinator.adapter.run_checks(worktree, commands, artifacts, coordinator.deadline, revision)
-    if (receipt["revision"] != revision or type(receipt["passed"]) is not bool
+    if (not isinstance(receipt, dict) or receipt.get("revision") != revision or type(receipt.get("passed")) is not bool
             or local_git(worktree, "rev-parse", "HEAD") != revision):
         raise CoordinationError("Final check evidence did not match the exact integrated revision.")
     if receipt["passed"] and (
-        [entry["argv"] for entry in receipt["checks"]] != commands
-        or any(entry["exit_code"] != 0 for entry in receipt["checks"])
+        not exact_check(receipt, revision, commands)
         or local_git(worktree, "status", "--porcelain", "--untracked-files=no")
     ):
         raise CoordinationError("Final check evidence did not verify the approved commands on a clean revision.")
     return {**receipt, "worktree": str(worktree), "receipt": str(artifacts / "checks.json")}
 
 
-def has_final_evidence(attempt, revision, *, deadline=None):
-    if attempt.get("revision") != revision:
+def has_final_evidence(attempt, revision, commands, *, deadline=None):
+    checks = attempt.get("checks")
+    if attempt.get("revision") != revision or not exact_check(checks, revision, commands):
         return False
-    checks = attempt.get("checks", {})
     path = checks.get("receipt")
-    if checks.get("passed") is not True or checks.get("revision") != revision or not path or not Path(path).is_file():
+    if not isinstance(path, str) or not Path(path).is_file():
         return False
     return review_coverage(attempt.get("review"), revision, deadline=deadline)
 
@@ -273,9 +273,10 @@ def has_final_evidence(attempt, revision, *, deadline=None):
 def verify_final_revision(coordinator, reviewer):
     state = coordinator.state
     revision = state["integration_sha"]
+    commands = coordinator.definition["checks"]
     attempts = state.setdefault("final_verification", [])
     latest = attempts[-1] if attempts else {}
-    if has_final_evidence(latest, revision):
+    if has_final_evidence(latest, revision, commands):
         if latest.get("passed"):
             return latest
         attempt = latest
@@ -299,7 +300,7 @@ def verify_final_revision(coordinator, reviewer):
             reviewer = reviewer if reviewer is not None else CodexReviewer()
             review = reviewer.review(coordinator, worktree, artifacts, revision)
             attempt["review"] = {**review, "worktree": str(worktree), "receipt": str(artifacts / "review.json")}
-            if not has_final_evidence(attempt, revision, deadline=coordinator.deadline):
+            if not has_final_evidence(attempt, revision, commands, deadline=coordinator.deadline):
                 if coordinator.runtime_expired():
                     raise CoordinationError("The approved runtime expired during independent review.")
                 raise CoordinationError(review.get("reason") or

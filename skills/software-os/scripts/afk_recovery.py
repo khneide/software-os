@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from afk import COMMIT_ID, PreflightError, resolve_definition, resume_record, unique_fields, verify_approval
+from afk import COMMIT_ID, PreflightError, exact_check, resolve_definition, resume_record, unique_fields, verify_approval
 from afk_bundle import require_running_release, verify
 from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, sync_directory, update_ref
 from afk_worker import CodexAdapter, WorkerError, local_git
@@ -68,16 +68,6 @@ def validate_state(state, definition, approval):
             if not isinstance(attempt.get("phase"), str):
                 raise CoordinationError(f"Missing phase for {ticket_id} attempt {number}.")
             require_commit(attempt.get("expected_integration_sha"))
-
-
-def exact_check(checks, revision, commands):
-    if not isinstance(checks, dict) or checks.get("revision") != revision or checks.get("passed") is not True:
-        return False
-    results = checks.get("checks")
-    return isinstance(results, list) and len(results) == len(commands) and all(
-        isinstance(result, dict) and result.get("argv") == command and result.get("exit_code") == 0
-        for result, command in zip(results, commands)
-    )
 
 
 def validate_verified_history(coordinator):

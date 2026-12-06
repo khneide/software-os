@@ -15,6 +15,7 @@ from uuid import uuid4
 from afk import (
     COMMIT_ID,
     PreflightError,
+    exact_check,
     planned_location,
     require_base,
     require_fresh_destination,
@@ -325,13 +326,15 @@ class Coordinator:
             if path.resolve() != path:
                 raise CoordinationError(f"Verification destination must remain canonical: {path}")
         create_worktree(self.checkout, worktree, commit)
-        checks = self.adapter.run_checks(worktree, self.definition["checks"], artifacts, self.deadline, commit)
-        if checks.get("revision") != commit or local_git(worktree, "rev-parse", "HEAD") != commit:
+        commands = self.definition["checks"]
+        checks = self.adapter.run_checks(worktree, commands, artifacts, self.deadline, commit)
+        if (not isinstance(checks, dict) or checks.get("revision") != commit
+                or local_git(worktree, "rev-parse", "HEAD") != commit):
             raise CoordinationError("Verification receipt did not match the checked out candidate.")
-        if not isinstance(checks.get("passed"), bool) or not isinstance(checks.get("checks"), list):
+        if type(checks.get("passed")) is not bool or not isinstance(checks.get("checks"), list):
             raise CoordinationError("Verification receipt did not contain a check outcome.")
-        if checks["passed"] and [result.get("argv") for result in checks["checks"]] != self.definition["checks"]:
-            raise CoordinationError("Verification receipt did not cover the approved commands.")
+        if checks["passed"] and not exact_check(checks, commit, commands):
+            raise CoordinationError("Verification receipt did not verify the approved commands.")
         if local_git(worktree, "status", "--porcelain", "--untracked-files=no"):
             checks = {**checks, "passed": False, "reason": "Verification modified tracked files."}
         return {**checks, "artifacts": str(artifacts), "worktree": str(worktree)}

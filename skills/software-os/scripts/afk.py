@@ -443,6 +443,18 @@ def check_commands(checkout, sha, commands):
     return checks
 
 
+def exact_check(receipt, revision, commands):
+    """Verify a successful receipt against the approved revision and ordered commands."""
+    if not isinstance(receipt, dict) or receipt.get("revision") != revision or receipt.get("passed") is not True:
+        return False
+    results = receipt.get("checks")
+    return isinstance(results, list) and len(results) == len(commands) and all(
+        isinstance(result, dict) and result.get("argv") == command
+        and type(result.get("exit_code")) is int and result["exit_code"] == 0
+        for result, command in zip(results, commands)
+    )
+
+
 def ci_configuration(value, checkout, run_dir):
     """Bind the source and command of an optional trusted local CI receipt."""
     require_fields(value, CI_FIELDS, "CI evidence")
