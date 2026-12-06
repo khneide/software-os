@@ -1,6 +1,6 @@
 # GitHub connections evaluation
 
-The copied-install fixtures passed both onboarding routes and the multi-repository matrix. Live CLI checks passed in one authorized private repository. Live private token checks are pending. [Slice 5 acceptance](github-afk-implementation-plan.md#slice-5-handoff) · [Slice 4 live baseline](github-afk-slice-4-evaluation.md#live-results) · [Live results](#live-results)
+All four live scenarios passed with two authorized private test repositories, saved GitHub CLI logins, and a scoped read-only token. The copied-install fixtures also passed both onboarding routes and the multi-repository matrix. [Slice 5 acceptance](github-afk-implementation-plan.md#slice-5-handoff) · [Slice 4 live baseline](github-afk-slice-4-evaluation.md#live-results) · [Live results](#live-results)
 
 ## Offline evidence
 
@@ -35,7 +35,7 @@ The copied install from `c7a39e35c1aa8b32764c103c19e6e0abd7ff7205` also replayed
 
 ## Live setup and onboarding
 
-Use two owner-designated disposable GitHub.com repositories with Issues enabled and two test accounts that can read both. Arrange enough access for the approved publication cases. Use a resource owner that permits the fine-grained tokens needed for the cases. Get approval for fixture writes and use only the designated repositories. Reuse the bug, refactor, and equipment feature from Slice 4 as the regression baseline. Record ready-label mapping, source URLs and issue IDs before the test. [Slice 4 fixture definitions](github-afk-implementation-plan.md#slice-4-handoff)
+Use two owner-designated private GitHub.com test repositories with Issues enabled. Start with each account able to access its own repository. After verifying that separation, use approved temporary grants to test both accounts' access to both repositories. Arrange enough access for the approved publication cases and use a resource owner that permits the fine-grained tokens needed for the cases. Get approval for fixture writes and use only the designated repositories. Reuse the bug, refactor, and equipment feature from Slice 4 as the regression baseline. Record ready-label mapping, source URLs and issue IDs before the test. [Slice 4 fixture definitions](github-afk-implementation-plan.md#slice-4-handoff)
 
 Install Software OS in copy mode in disposable local checkouts. Include a second clone and a fork checkout whose origin differs from the source issue repository. Record the source revision and copied skill digest. Use fresh Software OS preferences outside the checkouts, with `SOFTWARE_OS_GITHUB_CONFIG_DIR` set to an absolute directory under the evaluation root. Use a disposable CLI configuration for the initial sign-in and a unique name for each remembered token. [Installer instructions](../README.md#install-for-codex-in-one-repository)
 
@@ -67,14 +67,29 @@ Keep token values and browser device codes out of terminal transcripts, request 
 
 ## Live results
 
-The developer authorized live operations in one new private repository, test repository A. The two-repository and two-author success cases have offline fixture coverage. Live verification of those cases requires authorization for a second disposable repository and access for both accounts.
+Each repository has one spec (#1) and three native sub-issues (#2–#4). Issue #3 is blocked by #2, and all four issues carry the mapped `enhancement` label. The installed publication adapter confirmed authorship for both accounts. The active GitHub CLI login was test account A before and after live operations.
+
+| Private test repository | Author of spec #1 and issues #2–#4 |
+| --- | --- |
+| Test repository A | Test account A |
+| Test repository B | Test account B |
 
 | Check | Observed result |
 | --- | --- |
-| CLI login and identity | After browser consent, Software OS verified the CLI connection for test account A and issue read access, then remembered that connection for the test repository. The active CLI login was test account A before and after the checks. |
-| Approved spec and ticket publication | test account A authored spec #1 and tickets #2, #3, and #4. All four carried the mapped `enhancement` label. The tickets were native sub-issues of #1, and #3 was blocked by #2. |
-| Read-only import and preference reuse | Two copied installs with different checkout origins imported the same source using the remembered connection. Each made 26 tracker GET requests. Both wrote byte-identical snapshots, preserved the acceptance criteria and dependency order from the Slice 4 equipment baseline, and yielded an empty tracker diff. |
-| Denied access | The explicit the CLI connection for test account B selection verified that login and reported denied read access to the test repository. The import stopped. |
-| Private token | Live private terminal entry, read-only import, and denied publication are pending. |
+| 1. Separate repos and account isolation | Before collaborator access, the owner-only token and CLI cases imported their respective repos. Both alternate-account CLI checks returned HTTP 404. Four imports used 26 tracker GETs each, with the source repository and expected actor verified for every request. The opposite-origin clones reused the source preferences, and each repo's tracker digest stayed the same. Recorded request intervals overlapped by 16.240 seconds for the original checkouts and 16.152 seconds for the opposite-origin clones, measured from the audit logs on the same filesystem clock. |
+| 2. One account across two repos | After reciprocal access, the CLI connection for test account A was saved separately for each source repository. Both opposite-origin clones reused those choices and imported their intended source. |
+| 3. Read-only token | After private terminal entry, CLI and token imports produced identical source data and snapshots. A one-time token selection preserved the saved CLI choice, and a saved token preference worked from another clone before the original preference was restored. GitHub rejected publication with HTTP 403, the adapter exited `2`, and the tracker snapshots were byte-identical with SHA-256 `062024482a9064c30a13d4c392a68d89ec15f1f2decb5cdc4305bbfd01f1d16e`. |
+| 4. Two accounts on one repo | A one-time the CLI connection for test account B import of test repository A preserved its saved token preference, which the next import reused. Changing the saved preference to the CLI connection for test account B applied in the opposite-origin clone. Both isolated preferences were restored after the checks. Across cases 2 and 4, all 130 tracker GETs were attributed to the intended actor and the tracker digests stayed the same. |
 
-Both live copied skill trees had SHA-256 `910d6197d5806563203d9e357668d95770d7fb3b20b03e959de7f0abc81412f4`. The shared snapshot directory was `605b71da40188506ae77e8cf242afff828d079235c8fdd81b58fcf6bd84c4492`. The sanitized CLI receipt is the private evaluation records on the evaluation host.
+After browser consent, Software OS successfully verified the CLI connection for test account A before reading the first repository. The initial CLI imports matched byte for byte and preserved the acceptance criteria and dependencies from the Slice 4 equipment baseline. All four copied installs in the live matrix matched the source skill tree at revision `290459ef26ffc18c5c0248b0ff537e2ec2dbefaa` and SHA-256 `910d6197d5806563203d9e357668d95770d7fb3b20b03e959de7f0abc81412f4`. The approved access grants were then added to the two test repositories and all four account–repository pairs successfully read their target spec.
+
+The live environment check supplied the scoped test token privately as `GH_TOKEN`. Choosing the CLI connection for test account B named the conflicting variable and made zero repository requests. Retrying with `env:GH_TOKEN` made one identity GET followed by 26 tracker GETs and matched the saved source and snapshot bytes. The active CLI login and saved preferences stayed the same. The expired-token case was covered in the automated fixtures.
+
+Separate offline AFK runs used the approved snapshots from both live trackers. The local Git control commits used different configured identities. All six AFK ticket commits used `Software OS <software-os@localhost>` as author and committer. The runs preserved both Git configurations and `main` tips and made zero GitHub requests during AFK.
+
+The development archive retains the evaluation records.
+
+## Reuse and cleanup
+
+- Keep the two repositories, their issue graphs, and both saved GitHub CLI logins for future live checks. Retain the copied-install fixtures and sanitized receipts for regression comparisons.
+- After owner approval, remove the temporary reciprocal collaborator grants when the shared-access tests are finished. Revoke the evaluation-only PAT and remove its corresponding saved connection. Delete the temporary checkouts and AFK run directories after retaining the sanitized evidence.
