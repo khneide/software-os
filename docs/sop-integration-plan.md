@@ -12,11 +12,11 @@ This table is the implementation tracker. On starting a row, mark it **Active**.
 | --- | --- | --- | --- | --- |
 | 1A | AFK can prepare Matt’s unchanged local tickets | — | Done | `5e15567`. Public `prepare` verified the same graph in both formats, and the pre-import V3 definition and digest replayed exactly. [Audit fixture](fixtures/upstream-equipment/README.md) · [Preflight tests](../tests/test_afk.py) |
 | 1B | One upstream revision installs and resolves reliably in Codex | — | Done | `39c6ab2`. Codex CLI `0.174.0` found all 20 local skills exactly once after an archived-source install. A fresh `$tdd` turn read the installed `mocking.md`. The 19 upstream directories and license matched the pin. Matching, conflicting, duplicate and linked installations passed their checks. [Upstream lock](../vendor/mattpocock-skills.lock.json) · [Installer tests](../tests/test_install_codex.py) |
-| 2A | The installed entry runs the planning SOP through a real backlog | 1B | Ready | Start from a fresh installation using the 1B bundle. |
-| 2B | One feature request reaches a verified revision through the supervised SOP | 2A | Pending | — |
-| 3A | Approved AFK runs retain their executable and skill versions across upgrades | 1A, 1B | Ready | — |
-| 3B | Bounded AFK delivers the identical upstream backlog | 2B, 3A | Pending | — |
-| 4A | Routine changes use the applicable upstream skills | 2B | Pending | — |
+| 2A | The installed entry runs the planning SOP through a real backlog | 1B | Done | `9ded608`. Fresh installed sessions exercised intake, feature planning, existing artifacts, and a draft. Installed `prepare` accepted the generated tickets. [Planning evaluation](sop-planning-evaluation.md) |
+| 2B | One feature request reaches a verified revision through the supervised SOP | 2A | Done | `c412af7`. Both installed delivery pilots used the pinned coordinator and passed independent clean-clone checks. The single-ticket route also passed. [Delivery traces, revisions and input hashes](sop-delivery-evaluation.md) |
+| 3A | Approved AFK runs retain their executable and skill versions across upgrades | 1A, 1B | Ready | Start with the schema-1 approval and recovery contract. |
+| 3B | Bounded AFK delivers the identical upstream backlog | 2B, 3A | Pending | The original 2B inputs are frozen and pass installed `prepare`. Use [the approved-backlog replay](sop-delivery-evaluation.md#replay) after 3A. |
+| 4A | Routine changes use the applicable upstream skills | 2B | Ready | — |
 | 4B | Greenfield bootstrap hands off to the shared SOPs | 2A, 4A | Pending | — |
 | 5A | Stage and whole-SOP regressions can be measured and replayed | 3B, 4A, 4B | Pending | — |
 | 5B | An upstream upgrade can be proposed, tested, promoted and rolled back | 5A | Pending | — |
