@@ -55,10 +55,12 @@ def require_string(value, description):
     return value
 
 
-def git(checkout, *arguments):
+def git(checkout, *arguments, isolated=False):
     # Resolve the approved checkout independently of caller-supplied Git overrides.
     environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     environment["GIT_NO_LAZY_FETCH"] = "1"
+    if isolated:
+        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     result = subprocess.run(
         ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false",
          "-C", checkout, *arguments],
