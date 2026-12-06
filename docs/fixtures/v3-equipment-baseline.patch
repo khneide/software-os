@@ -1,0 +1,462 @@
+From 5b236c2a551d8bfedb28b119a6a097581a25dca3 Mon Sep 17 00:00:00 2001
+From: Software OS Pilot <software-os-pilot@example.invalid>
+Date: Sat, 5 Dec 2026 17:25:21 -0800
+Subject: [PATCH 1/2] Track equipment loans and report overdue dates
+
+---
+ .gitignore              |  3 ++
+ README.md               | 41 +++++++++++++++++++++
+ ci/check.sh             |  5 +++
+ docs/backlog.md         | 18 ++++++++++
+ docs/brief.md           | 13 +++++++
+ docs/decisions.md       | 13 +++++++
+ equipment.py            | 80 +++++++++++++++++++++++++++++++++++++++++
+ tests/test_equipment.py | 59 ++++++++++++++++++++++++++++++
+ 8 files changed, 232 insertions(+)
+ create mode 100644 .gitignore
+ create mode 100644 README.md
+ create mode 100755 ci/check.sh
+ create mode 100644 docs/backlog.md
+ create mode 100644 docs/brief.md
+ create mode 100644 docs/decisions.md
+ create mode 100644 equipment.py
+ create mode 100644 tests/test_equipment.py
+
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..ef39cf7
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,3 @@
++__pycache__/
++*.sqlite3
++*.sqlite3-*
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..e4c94a4
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,41 @@
++# Equipment loans
++
++A local tool for a volunteer coordinator who records equipment loans and checks which ones are overdue.
++
++## Setup and use
++
++Use Python 3.9 or newer with the standard-library `sqlite3` module. Check the prerequisites from the repository root.
++
++```sh
++python3 --version
++python3 -c 'import sqlite3; print(sqlite3.sqlite_version)'
++```
++
++Run both commands from the repository root so they use the same `loans.sqlite3` file. The CLI creates the database on first use, and Git ignores it.
++
++```sh
++python3 -m equipment add "Folding table" --due 2026-12-05
++python3 -m equipment overdue --as-of 2026-12-06
++```
++
++Supply dates in `YYYY-MM-DD` format. The report lists each overdue loan with its due date and equipment label, earliest due date first. A loan due on the supplied date becomes overdue the following day.
++
++## Checks
++
++Run the tests from the repository root. They exercise the CLI in a temporary directory with its own SQLite database.
++
++```sh
++python3 -m unittest discover -s tests -v
++```
++
++The disposable local Buildbot 4.3.0 controller polls `main` in a local bare repository and runs the same project check from a clean worker checkout.
++
++```sh
++sh ./ci/check.sh
++```
++
++## Project documents
++
++- [Project brief](docs/brief.md)
++- [Technical decisions](docs/decisions.md)
++- [Backlog](docs/backlog.md)
+diff --git a/ci/check.sh b/ci/check.sh
+new file mode 100755
+index 0000000..2c99349
+--- /dev/null
++++ b/ci/check.sh
+@@ -0,0 +1,5 @@
++#!/bin/sh
++set -eu
++
++cd "$(dirname "$0")/.."
++python3 -m unittest discover -s tests -v
+diff --git a/docs/backlog.md b/docs/backlog.md
+new file mode 100644
+index 0000000..6cd8bb1
+--- /dev/null
++++ b/docs/backlog.md
+@@ -0,0 +1,18 @@
++# Backlog
++
++## 1. List loans due soon
++
++**Status** Ready for implementation in a fresh session.
++
++**Outcome** The coordinator can list existing loans due from a supplied date through that date plus a supplied nonnegative whole number of days. Include both endpoints. The planned CLI entry point is `python3 -m equipment due-soon --as-of YYYY-MM-DD --days N`.
++
++**Dependency** Loan recording is available through `python3 -m equipment add`. Use those saved loans for the report.
++
++**Acceptance examples**
++
++- With loans due on 2026-12-04, 2026-12-05, 2026-12-07, and 2026-12-08, a two-day window from 2026-12-05 lists the loans due on 2026-12-05 and 2026-12-07 and excludes the loans due on 2026-12-04 and 2026-12-08.
++- A zero-day window from 2026-12-05 lists only the loans due on 2026-12-05.
++- Reject a negative window length.
++- With those same loans, the overdue report for 2026-12-05 still lists only the loan due on 2026-12-04.
++
++**References** [Project brief](brief.md), [loan date and report decisions](decisions.md#loan-dates-and-report-behavior), and [project checks](../README.md#checks).
+diff --git a/docs/brief.md b/docs/brief.md
+new file mode 100644
+index 0000000..d92c325
+--- /dev/null
++++ b/docs/brief.md
+@@ -0,0 +1,13 @@
++# Project brief
++
++A volunteer coordinator reviews a paper log to see which equipment loans are late. The first release replaces that check with a local tool that records each loan's equipment label and due date and lists overdue loans as of a date the coordinator supplies.
++
++Each recording creates a separate loan. A loan becomes overdue the day after its due date. Return tracking, borrower details, and shared access are outside the first release.
++
++## Acceptance examples
++
++- Record a folding table loan due on 2026-12-05. A later CLI invocation can retrieve it in the overdue report for 2026-12-06.
++- The same loan is absent from reports for 2026-12-04 and 2026-12-05.
++- A report with no matching loans says `No overdue loans.`
++
++See the [technical decisions](decisions.md) and [backlog](backlog.md).
+diff --git a/docs/decisions.md b/docs/decisions.md
+new file mode 100644
+index 0000000..a96954d
+--- /dev/null
++++ b/docs/decisions.md
+@@ -0,0 +1,13 @@
++# Technical decisions
++
++## Local CLI and SQLite
++
++One coordinator can run the commands in a single checkout. Python's standard library provides the command-line parser, calendar-date validation, SQLite access, and test runner. The CLI uses a SQLite file in its working directory, and the documented workflow uses the repository root. SQLite persists the data across invocations, and the database is ignored by Git.
++
++## Loan dates and report behavior
++
++The CLI takes explicit calendar dates with no time or time zone. It validates and stores dates as `YYYY-MM-DD`, which sorts in calendar order. The overdue report selects loans whose due date is strictly earlier than the supplied report date. It sorts by due date, then by recording order for ties. Equipment labels can recur because each recording is a separate loan.
++
++## Verification
++
++The tests exercise the CLI with real SQLite storage in temporary directories. The [documented check](../README.md#checks) and the Buildbot wrapper run the same test command.
+diff --git a/equipment.py b/equipment.py
+new file mode 100644
+index 0000000..faa2967
+--- /dev/null
++++ b/equipment.py
+@@ -0,0 +1,80 @@
++"""Track equipment loans from the command line."""
++
++import argparse
++from contextlib import closing
++from datetime import date
++import sqlite3
++
++
++DATABASE = "loans.sqlite3"
++
++
++def calendar_date(value):
++    try:
++        parsed = date.fromisoformat(value)
++    except ValueError:
++        raise argparse.ArgumentTypeError("use a valid date in YYYY-MM-DD format") from None
++    if parsed.isoformat() != value:
++        raise argparse.ArgumentTypeError("use a valid date in YYYY-MM-DD format")
++    return value
++
++
++def equipment_label(value):
++    label = value.strip()
++    if not label:
++        raise argparse.ArgumentTypeError("equipment label must not be blank")
++    return label
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    commands = parser.add_subparsers(dest="command", required=True)
++
++    add = commands.add_parser("add", help="Record an equipment loan")
++    add.add_argument("equipment_label", type=equipment_label, metavar="LABEL")
++    add.add_argument("--due", required=True, type=calendar_date, metavar="YYYY-MM-DD")
++
++    overdue = commands.add_parser("overdue", help="List overdue loans")
++    overdue.add_argument("--as-of", required=True, type=calendar_date, metavar="YYYY-MM-DD")
++    args = parser.parse_args()
++
++    try:
++        with closing(sqlite3.connect(DATABASE)) as database, database:
++            database.execute(
++                """
++                CREATE TABLE IF NOT EXISTS loans (
++                    id INTEGER PRIMARY KEY,
++                    equipment_label TEXT NOT NULL,
++                    due_date TEXT NOT NULL
++                )
++                """
++            )
++            if args.command == "add":
++                database.execute(
++                    "INSERT INTO loans (equipment_label, due_date) VALUES (?, ?)",
++                    (args.equipment_label, args.due),
++                )
++            else:
++                loans = database.execute(
++                    """
++                    SELECT due_date, equipment_label
++                    FROM loans
++                    WHERE due_date < ?
++                    ORDER BY due_date, id
++                    """,
++                    (args.as_of,),
++                ).fetchall()
++    except sqlite3.Error as error:
++        parser.exit(1, f"equipment: {error}\n")
++
++    if args.command == "add":
++        print(f"Recorded {args.equipment_label} (due {args.due}).")
++    elif loans:
++        for due_date, label in loans:
++            print(f"{due_date}  {label}")
++    else:
++        print("No overdue loans.")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/test_equipment.py b/tests/test_equipment.py
+new file mode 100644
+index 0000000..a04506b
+--- /dev/null
++++ b/tests/test_equipment.py
+@@ -0,0 +1,59 @@
++"""Exercise the equipment CLI with an isolated, persistent database."""
++
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++
++
++PROJECT_ROOT = Path(__file__).resolve().parents[1]
++
++
++class EquipmentCLITest(unittest.TestCase):
++    def setUp(self):
++        workspace = tempfile.TemporaryDirectory()
++        self.addCleanup(workspace.cleanup)
++        self.workspace = workspace.name
++
++    def run_cli(self, *arguments, check=True):
++        return subprocess.run(
++            [sys.executable, "-m", "equipment", *arguments],
++            cwd=self.workspace,
++            env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT)},
++            capture_output=True,
++            text=True,
++            check=check,
++        )
++
++    def test_recorded_loan_appears_the_day_after_its_due_date(self):
++        self.run_cli("add", "Folding table", "--due", "2026-12-31")
++        report = self.run_cli("overdue", "--as-of", "2027-01-01")
++        self.assertEqual(report.stdout, "2026-12-31  Folding table\n")
++
++    def test_due_today_and_future_loans_are_excluded(self):
++        self.run_cli("add", "Folding table", "--due", "2026-12-05")
++        self.run_cli("add", "Projector", "--due", "2026-12-06")
++        for report_date in ("2026-12-04", "2026-12-05"):
++            with self.subTest(report_date=report_date):
++                report = self.run_cli("overdue", "--as-of", report_date)
++                self.assertEqual(report.stdout, "No overdue loans.\n")
++
++    def test_report_lists_all_overdue_loans_in_due_date_order(self):
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Projector", "--due", "2026-12-03")
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Folding table", "--due", "2026-12-05")
++        report = self.run_cli("overdue", "--as-of", "2026-12-05")
++        self.assertEqual(
++            report.stdout,
++            "2026-12-03  Projector\n2026-12-04  Ladder\n2026-12-04  Ladder\n",
++        )
++
++    def test_invalid_due_date_does_not_record_a_loan(self):
++        result = self.run_cli("add", "Projector", "--due", "2026-02-29", check=False)
++        self.assertEqual(result.returncode, 2)
++        self.assertIn("use a valid date in YYYY-MM-DD format", result.stderr)
++        report = self.run_cli("overdue", "--as-of", "2026-03-01")
++        self.assertEqual(report.stdout, "No overdue loans.\n")
+
+From 04ddd5d901c44c436d2c614ab8f49b1f75b7e275 Mon Sep 17 00:00:00 2001
+From: Software OS Pilot <software-os-pilot@example.invalid>
+Date: Sat, 5 Dec 2026 17:28:21 -0800
+Subject: [PATCH 2/2] Add the due-soon equipment loan report
+
+---
+ README.md               |  9 ++++++---
+ docs/backlog.md         |  4 ++--
+ equipment.py            | 28 ++++++++++++++++++++++++++++
+ tests/test_equipment.py | 26 ++++++++++++++++++++++++++
+ 4 files changed, 62 insertions(+), 5 deletions(-)
+
+diff --git a/README.md b/README.md
+index e4c94a4..07f0a61 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Equipment loans
+ 
+-A local tool for a volunteer coordinator who records equipment loans and checks which ones are overdue.
++A local tool for a volunteer coordinator who records equipment loans and checks which ones are overdue or due soon.
+ 
+ ## Setup and use
+ 
+@@ -11,14 +11,17 @@ python3 --version
+ python3 -c 'import sqlite3; print(sqlite3.sqlite_version)'
+ ```
+ 
+-Run both commands from the repository root so they use the same `loans.sqlite3` file. The CLI creates the database on first use, and Git ignores it.
++Run the commands from the repository root so they use the same `loans.sqlite3` file. The CLI creates the database on first use, and Git ignores it.
+ 
+ ```sh
+ python3 -m equipment add "Folding table" --due 2026-12-05
+ python3 -m equipment overdue --as-of 2026-12-06
++python3 -m equipment due-soon --as-of 2026-12-05 --days 2
+ ```
+ 
+-Supply dates in `YYYY-MM-DD` format. The report lists each overdue loan with its due date and equipment label, earliest due date first. A loan due on the supplied date becomes overdue the following day.
++Supply dates in `YYYY-MM-DD` format. Both reports list each matching loan with its due date and equipment label, earliest due date first. A loan due on the supplied date becomes overdue the following day.
++
++The `due-soon` report includes loans due on `--as-of` through that date plus `--days`, including both endpoints. Use a nonnegative whole number for `--days`. A window of `0` lists only loans due on `--as-of`.
+ 
+ ## Checks
+ 
+diff --git a/docs/backlog.md b/docs/backlog.md
+index 6cd8bb1..871eced 100644
+--- a/docs/backlog.md
++++ b/docs/backlog.md
+@@ -2,9 +2,9 @@
+ 
+ ## 1. List loans due soon
+ 
+-**Status** Ready for implementation in a fresh session.
++**Status** Implemented.
+ 
+-**Outcome** The coordinator can list existing loans due from a supplied date through that date plus a supplied nonnegative whole number of days. Include both endpoints. The planned CLI entry point is `python3 -m equipment due-soon --as-of YYYY-MM-DD --days N`.
++**Outcome** The coordinator can list existing loans due from a supplied date through that date plus a supplied nonnegative whole number of days. The report includes both endpoints. The CLI entry point is `python3 -m equipment due-soon --as-of YYYY-MM-DD --days N`.
+ 
+ **Dependency** Loan recording is available through `python3 -m equipment add`. Use those saved loans for the report.
+ 
+diff --git a/equipment.py b/equipment.py
+index faa2967..2a00acd 100644
+--- a/equipment.py
++++ b/equipment.py
+@@ -26,6 +26,16 @@ def equipment_label(value):
+     return label
+ 
+ 
++def nonnegative_days(value):
++    try:
++        days = int(value)
++    except ValueError:
++        raise argparse.ArgumentTypeError("use a nonnegative whole number") from None
++    if days < 0:
++        raise argparse.ArgumentTypeError("use a nonnegative whole number")
++    return days
++
++
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     commands = parser.add_subparsers(dest="command", required=True)
+@@ -36,6 +46,10 @@ def main():
+ 
+     overdue = commands.add_parser("overdue", help="List overdue loans")
+     overdue.add_argument("--as-of", required=True, type=calendar_date, metavar="YYYY-MM-DD")
++
++    due_soon = commands.add_parser("due-soon", help="List loans due within a date window")
++    due_soon.add_argument("--as-of", required=True, type=calendar_date, metavar="YYYY-MM-DD")
++    due_soon.add_argument("--days", required=True, type=nonnegative_days, metavar="N")
+     args = parser.parse_args()
+ 
+     try:
+@@ -54,6 +68,18 @@ def main():
+                     "INSERT INTO loans (equipment_label, due_date) VALUES (?, ?)",
+                     (args.equipment_label, args.due),
+                 )
++            elif args.command == "due-soon":
++                end_ordinal = date.fromisoformat(args.as_of).toordinal() + args.days
++                end_date = date.fromordinal(min(end_ordinal, date.max.toordinal())).isoformat()
++                loans = database.execute(
++                    """
++                    SELECT due_date, equipment_label
++                    FROM loans
++                    WHERE due_date BETWEEN ? AND ?
++                    ORDER BY due_date, id
++                    """,
++                    (args.as_of, end_date),
++                ).fetchall()
+             else:
+                 loans = database.execute(
+                     """
+@@ -72,6 +98,8 @@ def main():
+     elif loans:
+         for due_date, label in loans:
+             print(f"{due_date}  {label}")
++    elif args.command == "due-soon":
++        print("No loans due soon.")
+     else:
+         print("No overdue loans.")
+ 
+diff --git a/tests/test_equipment.py b/tests/test_equipment.py
+index a04506b..89fd7b2 100644
+--- a/tests/test_equipment.py
++++ b/tests/test_equipment.py
+@@ -51,6 +51,32 @@ class EquipmentCLITest(unittest.TestCase):
+             "2026-12-03  Projector\n2026-12-04  Ladder\n2026-12-04  Ladder\n",
+         )
+ 
++    def test_due_soon_lists_loans_within_the_inclusive_window(self):
++        self.run_cli("add", "Projector", "--due", "2026-12-07")
++        self.run_cli("add", "Ladder", "--due", "2026-12-04")
++        self.run_cli("add", "Speaker", "--due", "2026-12-08")
++        self.run_cli("add", "Folding table", "--due", "2026-12-05")
++
++        for days, expected in (
++            ("2", "2026-12-05  Folding table\n2026-12-07  Projector\n"),
++            ("0", "2026-12-05  Folding table\n"),
++        ):
++            with self.subTest(days=days):
++                report = self.run_cli(
++                    "due-soon", "--as-of", "2026-12-05", "--days", days, check=False
++                )
++                self.assertEqual(report.returncode, 0, report.stderr)
++                self.assertEqual(report.stdout, expected)
++
++    def test_due_soon_rejects_invalid_window_lengths(self):
++        for days in ("-1", "1.5"):
++            with self.subTest(days=days):
++                result = self.run_cli(
++                    "due-soon", "--as-of", "2026-12-05", "--days", days, check=False
++                )
++                self.assertEqual(result.returncode, 2)
++                self.assertIn("argument --days", result.stderr)
++
+     def test_invalid_due_date_does_not_record_a_loan(self):
+         result = self.run_cli("add", "Projector", "--due", "2026-02-29", check=False)
+         self.assertEqual(result.returncode, 2)

@@ -53,4 +53,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 V2 passed its release evaluation in Codex. An equipment-loan pilot went from an idea to a working Git checkout, with a Buildbot run that caught a deliberate regression and a passing run after the fix. A fresh Codex session then picked up the project's first backlog item using the v1 feature workflow. [V2 evaluation](docs/v2-release-evaluation.md#release-result) · [V1 evaluation](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 
+V3 preparation covers approved unattended implementation, including the pilot for dependency ordering, interrupted runs, and verified handback. [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
+
 Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment behavior. [Skill instructions](skills/software-os/SKILL.md) · [Enrollment regression tests](tests/test_enrollment.py)
