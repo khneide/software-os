@@ -1,0 +1,23 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "trials / onboarding / result": "pass",
+    "trials / small / result": "pass",
+    "trials / feature-boundary / result": "pass",
+    "trials / feature-implementation / result": "pass",
+    "trials / diagnose / result": "pass",
+    "trials / fix / result": "pass",
+    "trials / characterize / result": "pass",
+    "trials / restructure / result": "pass",
+    "trials / migration / result": "pass",
+    "trials / survey / result": "pass",
+    "trials / test-review / result": "pass",
+    "trials / review / result": "pass",
+    "trials / verify / result": "pass",
+    "trials / handoff / result": "pass",
+    "trials / resume / result": "pass"
+  },
+  "codex": "codex-cli 0.174.0",
+  "model": "gpt-6.2-sol"
+}

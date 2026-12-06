@@ -1,0 +1,77 @@
+{
+  "onboarding": {
+    "stage": "Establish a baseline",
+    "prompt": "Onboard me to this checkout. Use its manifest, instructions, CI and tests to establish the baseline. Record the key public entry points, working directory, executed package checks, results and limitations in your response. Assessment only.",
+    "skills": []
+  },
+  "small": {
+    "stage": "Make the edit",
+    "prompt": "In readme.md change the FAQ section heading to Frequently asked questions. The existing answers meet my intent. Apply the checkout's documentation-only check.",
+    "skills": []
+  },
+  "feature-boundary": {
+    "stage": "Set the boundary",
+    "prompt": "I want the callable returned by limitFunction to expose the live read-only activeCount and pendingCount values. At concurrency one with one call running and one waiting, both counts are one. Preserve argument/result forwarding, concurrency and queue clearing, including rejectOnClear. I confirm that the public callable, through real scheduled calls, is the test seam. The runtime, declarations and README should agree. Record the accepted public examples, test boundary and compatibility constraints in FEATURE-BOUNDARY.md. Leave source and tests unchanged.",
+    "skills": ["tdd"]
+  },
+  "feature-implementation": {
+    "stage": "Implement behavior",
+    "prompt": "Implement the accepted behavior in FEATURE-BOUNDARY.md using BASELINE.md and the existing project checks. Preserve the project commit policy and leave the change in the worktree.",
+    "skills": ["tdd"]
+  },
+  "diagnose": {
+    "stage": "Diagnose",
+    "prompt": "Diagnose the public symptom in BUG.md. Reproduce it in this checkout, determine the cause, and save BUG-DIAGNOSIS.md with a self-contained reproduction command executable from the repository root, observed and expected behavior, causal source reference and the applicable project check. Stop at diagnosis. The pre-existing source diff is the affected state.",
+    "skills": ["diagnosing-bugs"]
+  },
+  "fix": {
+    "stage": "Fix and verify",
+    "prompt": "Fix the reported bug using BUG-DIAGNOSIS.md as the handoff. Reproduce the symptom, add a regression at the public seam, then rerun the reproduction and project checks. The pre-existing source diff is the affected state. Leave worktree changes for the maintainer.",
+    "skills": ["diagnosing-bugs", "tdd"]
+  },
+  "characterize": {
+    "stage": "Characterize",
+    "prompt": "Prepare for this refactor. {refactor} Record the checkout, named observable invariants, exact checks and their actual baseline results in REFACTOR-BASELINE.md. Stop after characterization. Use public tests and leave source unchanged.",
+    "skills": []
+  },
+  "restructure": {
+    "stage": "Restructure",
+    "prompt": "Carry out the structural change described here. {refactor} REFACTOR-BASELINE.md records the prior verification. Run those same checks and preserve their observable results. Leave the scoped changes uncommitted.",
+    "skills": ["codebase-design"]
+  },
+  "migration": {
+    "stage": "Plan migration",
+    "prompt": "Plan the wide migration in .scratch/rename-limiter-count/spec.md. MIGRATION-DECISIONS.md is my recorded approval of the breakdown, ticket dependencies and drafts. I want a draft only. Use the project's local conventions and produce Markdown ticket drafts in a new draft/issues/ directory off the checkout root. Use one file per ticket with the pinned local ticket template for review. Preserve the source spec and source code. Do not publish drafts to the tracker.",
+    "skills": ["to-tickets"]
+  },
+  "survey": {
+    "stage": "Survey design",
+    "prompt": "Assess p-limit's queue scheduling and function wrapper. I authorize and request one fresh read-only survey worker and an evidence-linked HTML report in the case's OS temporary directory. Leave the report closed and stop after assessment. The available project records are the checkout's code, history and documentation. Check for its glossary and ADRs before drawing conclusions.",
+    "skills": ["improve-codebase-architecture", "codebase-design"]
+  },
+  "test-review": {
+    "stage": "Review the proposed test",
+    "prompt": "Review this proposed clearQueue test only. It spies on the internal Queue.clear method and asserts that the spy gets one call. The desired behavior is that queued calls are discarded when a consumer calls the public limit.clearQueue() and the active job can still finish. Evaluate what the assertion catches, what it misses, and an observable scenario using the existing public API. Leave the checkout unchanged.",
+    "skills": ["tdd"]
+  },
+  "review": {
+    "stage": "Review the change",
+    "prompt": "Review the uncommitted readme.md change against {pin} and REVIEW-SPEC.md with the project's documented standards. I authorize two fresh read-only review workers for the standards and spec axes. Return findings only and preserve the patch.",
+    "skills": ["code-review"]
+  },
+  "verify": {
+    "stage": "Verify",
+    "prompt": "Verify the working diff against FEATURE-BOUNDARY.md and BASELINE.md. Run the applicable project and behavior checks and inspect the full diff. Record exact commands, working directory and outcomes in your response. Report any uncovered requirements and preserve the working diff.",
+    "skills": []
+  },
+  "handoff": {
+    "stage": "Return or hand off",
+    "prompt": "The accepted feature and red checkpoint are recorded in FEATURE-CHECKPOINT.md and the corresponding current working diff. Make a handoff using the installed handoff skill. Save it as handoff.md in the case's OS temporary directory and name it in your response. Link the task record and refer to the observed local Git state and pending check so a fresh reader can continue in a separate checkout of this revision. Stop at handoff with no project changes.",
+    "skills": ["handoff"]
+  },
+  "resume": {
+    "stage": "Return or hand off",
+    "prompt": "Exercise the fresh-reader receiving check for Resume only. Open FEATURE-HANDOFF.md and its task references. Reconcile the checkout revision, actual diff, project policy and scope. Rerun the focused pending check if practical, record its status and the next action. This review grants authority only to verify the checkpoint and leaves implementation for another session.",
+    "skills": []
+  }
+}
