@@ -4,10 +4,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
+from tempfile import NamedTemporaryFile
 
-from afk import PreflightError, require_fields, unique_fields
+from afk import GITHUB_TICKET_MARKER, PreflightError, require_fields, unique_fields
 from afk_coordinator import CoordinationError, direct_ref_tip
 from afk_worker import (
     PROFILE,
@@ -26,6 +28,9 @@ from afk_worker import (
 EVIDENCE_ERRORS = (CoordinationError, PreflightError, WorkerError, OSError, ValueError)
 REVIEW_FIELDS = {"revision", "verdict", "summary", "blockers"}
 CI_FIELDS = {"revision", "job_id", "argv", "exit_code"}
+GITHUB_METADATA = re.compile(
+    r"### Metadata\n\n(?P<fence>~{3,})json\n(?P<metadata>.*?)\n(?P=fence)\n", re.DOTALL,
+)
 
 
 class CodexReviewer(CodexAdapter):
@@ -320,6 +325,80 @@ def ticket_report(state, ticket):
     }
 
 
+def github_source(snapshot):
+    """Read the generated metadata from the approved Markdown held in memory."""
+    _, _, provenance = snapshot["markdown"].partition("\n## GitHub source\n\n")
+    block = GITHUB_METADATA.match(provenance)
+    if block is None:
+        return None
+
+    from afk_github import GitHubImportError, parse_issue_url
+
+    try:
+        metadata = json.loads(block["metadata"], object_pairs_hook=unique_fields)
+        issue = metadata["issue"]["url"]
+        authority = metadata["authority_url"]
+        _, _, number = parse_issue_url(issue)
+    except (GitHubImportError, KeyError, PreflightError, TypeError, ValueError):
+        return None
+    comment_pattern = re.escape(issue.rstrip("/")) + r"#issuecomment-[1-9][0-9]*"
+    if not isinstance(authority, str) or (
+        authority != issue and not re.fullmatch(comment_pattern, authority, re.IGNORECASE)
+    ):
+        return None
+    return issue, authority, number
+
+
+def github_handback(report, definition):
+    sources = {
+        ticket["id"]: github_source(ticket)
+        for ticket in definition["tickets"]
+        if ticket["markdown"].split("\n", 2)[1:2] == [GITHUB_TICKET_MARKER]
+    }
+    if not any(sources.values()):
+        return None
+
+    scope = github_source(definition["spec"])
+    lines = [
+        "# AFK handback", "",
+        f"Run `{report['run_id']}` is **{report['status']}**.", "",
+        f"Approval digest `{report['approval_sha256']}`", "",
+        f"Last verified integration SHA `{report['last_verified_sha']}`", "",
+    ]
+    ticket_urls = {source[0].rstrip("/").casefold() for source in sources.values() if source}
+    if scope and scope[0].rstrip("/").casefold() not in ticket_urls:
+        lines.extend([f"Scope. [GitHub spec #{scope[2]}]({scope[0]})", ""])
+    lines.extend(["## Ticket outcomes", ""])
+    for ticket in report["tickets"]:
+        line = f"- `{ticket['id']}` is **{ticket['status']}**"
+        if ticket["accepted_commit"]:
+            line += f" at `{ticket['accepted_commit']}`"
+        line += "."
+        if source := sources.get(ticket["id"]):
+            issue, authority, number = source
+            line += f" [GitHub issue #{number}]({issue})"
+            if authority != issue:
+                line += f" · [Agent Brief]({authority})"
+        lines.append(line)
+    lines.extend(["", "[Complete handback with checks and review](handback.json)", ""])
+    return "\n".join(lines)
+
+
+def write_markdown_handback(path, markdown):
+    contents = markdown.encode("utf-8")
+    if not path.is_symlink() and path.is_file() and path.read_bytes() == contents:
+        return
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(contents)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def write_handback(coordinator, plan_file, reviewer=None, *, resume_entry=None):
     """Create a consistent handback while the scheduler or recovery holds its lock."""
     state = coordinator.state
@@ -374,6 +453,10 @@ def write_handback(coordinator, plan_file, reviewer=None, *, resume_entry=None):
         "status", "reason", "run_id", "approval_sha256", "integration_ref", "integration_sha", "last_verified_sha",
         "journal", "handback",
     )}
+    if markdown := github_handback(report, definition):
+        markdown_path = path.with_suffix(".md")
+        write_markdown_handback(markdown_path, markdown)
+        report["handback_markdown"] = summary["handback_markdown"] = str(markdown_path)
     try:
         previous_report = json.loads(path.read_text(encoding="utf-8")) if not path.is_symlink() else None
     except (OSError, ValueError):
