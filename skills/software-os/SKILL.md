@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Triage reports, plan multi-ticket features, bootstrap projects, and guide software changes. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
+description: Triage reports, plan and deliver multi-ticket features, bootstrap projects, and guide software changes. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
 ---
 
 # Software OS
@@ -30,7 +30,8 @@ Resolve the intended project, target location if relevant, desired outcome, and 
 | Request | Workflow |
 | --- | --- |
 | Assess or triage an incoming report or issue | [Intake](references/discovery.md#intake) |
-| Plan a multi-ticket feature, turn settled decisions into a spec, or continue from a spec or backlog | [Feature planning](references/discovery.md#feature-planning) |
+| Plan a multi-ticket feature, write a spec, or break down an existing spec | [Feature planning](references/discovery.md#feature-planning) |
+| Deliver a multi-ticket feature, implement a whole spec or approved backlog, or implement one approved ticket | [Supervised delivery](references/delivery.md) |
 | Explore a new product idea or define a project before creating its repository | [New-project discovery and brief](references/discovery.md#new-project-discovery) |
 | Propose technical setup for a defined new project, or create its agreed repository and delivery baseline | [New-project bootstrap](references/bootstrap.md) |
 | Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |

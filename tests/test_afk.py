@@ -52,9 +52,9 @@ class AfkPreflightTests(unittest.TestCase):
     def git(self, *arguments):
         return subprocess.check_output(["git", "-C", self.repo, *arguments], text=True)
 
-    def use_upstream_tickets(self):
-        fixture = self.repo / ".scratch/upstream-equipment"
-        shutil.copytree(FIXTURES / "upstream-equipment", fixture)
+    def use_upstream_tickets(self, fixture_name="upstream-equipment"):
+        fixture = self.repo / ".scratch" / fixture_name
+        shutil.copytree(FIXTURES / fixture_name, fixture)
         self.plan["spec"] = str((fixture / "spec.md").relative_to(self.repo))
         tickets = sorted(fixture.glob("issues/*.md"))
         self.plan["tickets"] = [str(path.relative_to(self.repo)) for path in tickets]
@@ -145,6 +145,15 @@ class AfkPreflightTests(unittest.TestCase):
         )
         a, b, c = self.invoke("prepare")["definition"]["tickets"]
         self.assertEqual(b["depends_on"], [a["id"], c["id"]])
+
+    def test_prepare_unchanged_supervised_pilot_with_punctuated_blockers(self):
+        paths = self.use_upstream_tickets("sop-delivery-equipment")
+        a, b, c = self.invoke("prepare")["definition"]["tickets"]
+        self.assertEqual([a["depends_on"], b["depends_on"], c["depends_on"]], [[], [a["id"]], []])
+        for path, artifact in zip(paths, (a, b, c)):
+            contents = path.read_bytes()
+            self.assertEqual(artifact["markdown"].encode("utf-8"), contents)
+            self.assertEqual(artifact["sha256"], hashlib.sha256(contents).hexdigest())
 
     def test_upstream_refuses_invalid_blockers_before_dispatch(self):
         a, b, c = self.use_upstream_tickets()

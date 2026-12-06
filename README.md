@@ -27,6 +27,8 @@ Open a fresh Codex session in the target repository and start a request with `$s
 | Explore a new idea | `$software-os Help me define the first useful version of a tool for tracking borrowed equipment.` |
 | Start an agreed new project | `$software-os Bootstrap the equipment tracker from our agreed brief in ../equipment-tracker. Build the first slice and write the initial backlog.` |
 | Onboard a repository | `$software-os Onboard this repository and establish a baseline from the project's own checks.` |
+| Deliver a feature | `$software-os Deliver a way to count equipment loans, count those overdue on a date I choose, and find where the data is stored.` |
+| Deliver an approved backlog | `$software-os Deliver the approved backlog in .scratch/loan-count/spec.md.` |
 | Fix a bug | `$software-os Fix the formatter error on an empty input. Reproduce it with a focused test and run the relevant project checks.` |
 | Review a proposed test | `$software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?` |
 | Prepare unattended implementation | `$software-os Prepare an unattended run for the approved project scope. Show me the exact run definition and digest before launch.` |

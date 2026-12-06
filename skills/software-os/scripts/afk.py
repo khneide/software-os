@@ -28,7 +28,7 @@ UPSTREAM_TITLE = re.compile(r"# +([0-9]+):[ \t]+(\S.*)")
 UPSTREAM_FIELD = re.compile(
     r"(?:\*\*(Blocked by|Status):\*\*|(Blocked by|Status):)[ \t]*(.*)", re.IGNORECASE,
 )
-UPSTREAM_REFERENCE = re.compile(r"#?([0-9]+)(?::[ \t]*(\S.*))?")
+UPSTREAM_REFERENCE = re.compile(r"#?([0-9]+)(?:\.|:[ \t]*(\S.*))?")
 CHECKBOX = re.compile(r"[-+*][ \t]+\[[ xX]\][ \t]+\S.*")
 
 
@@ -268,7 +268,7 @@ def upstream_ticket(ticket, heading, body, spec):
 
 
 def upstream_dependencies(ticket, blockers, tickets_by_number, tickets_by_title):
-    if blockers.casefold() in ("none", "none.", "none (can start immediately)"):
+    if blockers.casefold().removesuffix(".") in ("none", "none (can start immediately)"):
         return []
     dependencies = []
     for reference in blockers.split(","):
