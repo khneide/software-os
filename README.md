@@ -1,8 +1,8 @@
 # Software OS
 
-Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. Codex can prepare, run, and recover explicitly approved unattended implementation in one local Git checkout. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. An approved local Markdown backlog can enter at implementation or be prepared for bounded unattended execution. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
-Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](docs/v1-release-evaluation.md)
+Codex CLI `0.174.0` on macOS is the tested host. The release matrix exercises local Markdown for both delivery modes. Supervised delivery follows the project's configured tracker and authorized operations. Bounded AFK uses one local Git checkout, sequential ticket execution and explicit approval of the exact run definition. Live hosted-tracker and additional-host parity remain unverified. [Installed release evaluation](docs/sop-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
 
 ## Install for Codex in one repository
 
@@ -49,8 +49,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 ## Project status
 
-V2 passed its release evaluation in Codex. An equipment-loan pilot went from an idea to a working Git checkout, with a Buildbot run that caught a deliberate regression and a passing run after the fix. A fresh Codex session then picked up the project's first backlog item using the v1 feature workflow. [V2 evaluation](docs/v2-release-evaluation.md#release-result) · [V1 evaluation](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
+The installed procedure release covers a feature from one request, supervised delivery from an existing backlog, and bounded AFK delivery from the same unchanged local spec and tickets. The release matrix includes installation, enrollment, bootstrap with exact-revision CI, and legacy AFK recovery. [Installed release evaluation](docs/sop-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 
-V3 passed its installed release evaluation with Codex CLI `0.174.0` on macOS. The pilot verified approved dependency scheduling, recovery after an interrupted integration, partial handback, and rejection of missing or stale approval. Use the AFK reference to prepare, launch, resume, and inspect a run. [V3 release evaluation](docs/v3-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
-
-Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment and AFK behavior. [Skill instructions](skills/software-os/SKILL.md)
+Run `python3 -m unittest discover -s tests` from the Software OS checkout for the regression suite. Maintainers can replay individual handoffs, the whole procedure, and dependency rollback. [Replay commands](docs/sop-replay-evaluation.md) · [Rollback commands](docs/sop-upstream-upgrade.md)

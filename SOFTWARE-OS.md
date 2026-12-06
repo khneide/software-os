@@ -378,7 +378,9 @@ For every gap, record supporting sources and exact upstream paths, current capab
 
 V3 passed the installed Codex pilot for approved execution in one local checkout. The coordinator serializes integration, reconciles a landed ticket after interruption, and records independent checks and review against the integrated revision. [V3 release evaluation](docs/v3-release-evaluation.md) · [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
 
-The next approved milestone makes Software OS responsible for routing upstream skills into verifiable SOPs. Its tracker covers shared tickets for supervised and bounded AFK delivery, pinned dependencies, and evaluation of each stage and the complete procedure. [SOP integration plan and progress tracker](docs/sop-integration-plan.md)
+The procedure integration release routes pinned upstream skills through Software OS. The installed pilots cover a single-request feature, an approved backlog and bounded AFK from the same unchanged local files. Software OS owns the handoffs, host and tracker authority, acceptance and evidence. The upstream skills supply routine engineering and supervised coordination. [Installed release evaluation](docs/sop-release-evaluation.md) · [SOP integration plan and progress tracker](docs/sop-integration-plan.md)
+
+The verified scope is Codex and local Markdown. Supervised delivery can follow a project's configured hosted tracker within its authorized operations. Hosted AFK imports, concurrent AFK execution and additional hosts require their own parity checks. Scheduling the upstream candidate check awaits a repository automation host. [Scope and replay](docs/sop-release-evaluation.md#supported-scope-and-replay)
 
 For v1, use the project's authoritative docs and tracker, with local Markdown as the fallback. Routine work can proceed within the request. Return consequential product or architecture choices to the owner. The default handback is verified local changes, with commits following project convention.
 
