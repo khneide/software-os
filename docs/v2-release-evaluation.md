@@ -55,3 +55,13 @@ The live controller was stopped after the two runs. The project code, raw traces
 Native session `evaluation session 3` started in a separate, clean clone of `a14e702e9d8aa403049bd257f1fa803a74dba85c` with the same installed skill and the single prompt `$software-os Implement the due-soon item at docs/backlog.md#1-list-loans-due-soon.` The trace shows the session reading the backlog, v1 feature workflow, and bundled TDD references. The four baseline tests passed. The new CLI check failed because `due-soon` was missing, then passed with the feature. Two tests cover the inclusive window and invalid lengths. The session updated the instructions and marked the backlog item complete. Prompt (private evaluation record) · Native trace (private evaluation record) · Feature patch (private evaluation record)
 
 The validated feature was committed locally as `90b4238c237b971315934c2086d94df4eee89f14`. Running `sh ./ci/check.sh` in a clean clone passed all six tests. Independent CLI invocations persisted four loans and returned only `2026-12-05` and `2026-12-07` in the two-day due-soon window. A zero-day window returned only `2026-12-05` and a negative window was rejected. The overdue report still returned only `2026-12-04`. Clean checkout checks (private evaluation record) · Independent CLI results (private evaluation record)
+
+### V1 compatibility
+
+A separate clean `p-limit` checkout at `a8a6fbec4e0e866d6d779b10889bb4f5567e70eb` installed the same skill tree. Fresh Codex session `evaluation session 2` used the v1 onboarding instructions to derive the baseline from the project's README, manifest, and CI configuration. On Node.js `24.15.0` with npm `11.12.1` and locally available dependencies, `npm test` passed XO, 30 AVA tests, and `tsd`. XO reported the existing benchmark TODO warning. The checkout's Git state stayed clean. Prompt (private evaluation record) · Native trace (private evaluation record) · Onboarding record (private evaluation record)
+
+All nine enrollment tests and the skill validator passed. The explicit invocation policy, enrollment helper and template, v1 interactive reference, and bundled TDD tree match their v1 versions.
+
+## Release result
+
+All five release gates passed for Codex CLI `0.174.0`. Independent review matched the native session IDs and exact fresh-session prompt, replayed the public CLI cases from clean checkouts of both pilot commits, and checked the two Buildbot job records against the live controller's saved database. Buildbot `4.3.0` served as disposable local pilot infrastructure. First-slice replay (private evaluation record) · Handoff replay (private evaluation record) · Failing CI receipt (private evaluation record) · Passing CI receipt (private evaluation record)
