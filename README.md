@@ -47,6 +47,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 ## Project status
 
-Milestone 4 verified the v1 acceptance criteria in Codex. The pilots replayed a historical humanize bug against its upstream regression, completed a p-limit refactor, and recovered an interrupted p-limit feature in a fresh session. The next release in the roadmap covers interactive greenfield bootstrap. [Evaluation and evidence](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
+Milestone 4 verified the v1 acceptance criteria in Codex. The pilots replayed a historical humanize bug against its upstream regression, completed a p-limit refactor, and recovered an interrupted p-limit feature in a fresh session. The next release covers interactive greenfield bootstrap. [Evaluation and evidence](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap) · [Proposed v2 implementation plan](SOFTWARE-OS.md#19-proposed-v2-implementation-plan)
 
 Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment behavior. [Skill instructions](skills/software-os/SKILL.md) · [Enrollment regression tests](tests/test_enrollment.py)
