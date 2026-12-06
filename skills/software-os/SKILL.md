@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Guide interactive development in existing repositories, including onboarding, small changes, features, bug fixes, refactors, and discovery. Also review proposed tests and manage optional Codex repository enrollment.
+description: Guide interactive software development, from new-project discovery and scope through ongoing changes in existing repositories. Also review proposed tests and manage optional Codex repository enrollment.
 ---
 
 # Software OS
@@ -21,15 +21,16 @@ If the helper reports edited or ambiguous instructions, show the affected text t
 
 ## Interactive development
 
-Resolve the target repository, desired outcome, and scope from the request and project guidance. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
+Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The session's working directory may be a launch location for work elsewhere. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
 
 | Request | Workflow |
 | --- | --- |
+| Explore a new product idea or define a project before creating its repository | [New-project discovery and brief](references/discovery.md#new-project-discovery) |
 | Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |
 | Make a confirmed, localized, low-risk edit that preserves software behavior and structure, such as a documentation correction | [Small change](references/interactive.md#small-change) |
 | Add or intentionally change observable behavior | [Feature](references/interactive.md#feature) |
 | Correct observed behavior against an established expectation | [Bug fix](references/interactive.md#bug-fix) |
 | Improve structure while preserving observable behavior | [Refactor](references/interactive.md#refactor) |
-| Resolve material ambiguity, explore a new idea, or triage an unrecognized request | [Discovery](references/discovery.md) |
+| Resolve material ambiguity or triage an unrecognized request | [Discovery](references/discovery.md) |
 
-For development in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small. If a request needs an unsupported workflow or execution mode, clarify its scope through discovery and report the boundary. This release supports interactive work in existing repositories and discovery for new ideas.
+For development in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small. If a request needs an unsupported workflow or execution mode, clarify its scope through discovery and report the boundary.
