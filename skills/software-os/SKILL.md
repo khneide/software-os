@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Guide interactive software development, from new-project discovery and bootstrap through ongoing changes in existing repositories. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
+description: Triage reports, plan multi-ticket features, bootstrap projects, and guide software changes. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
 ---
 
 # Software OS
@@ -29,6 +29,8 @@ Resolve the intended project, target location if relevant, desired outcome, and 
 
 | Request | Workflow |
 | --- | --- |
+| Assess or triage an incoming report or issue | [Intake](references/discovery.md#intake) |
+| Plan a multi-ticket feature, turn settled decisions into a spec, or continue from a spec or backlog | [Feature planning](references/discovery.md#feature-planning) |
 | Explore a new product idea or define a project before creating its repository | [New-project discovery and brief](references/discovery.md#new-project-discovery) |
 | Propose technical setup for a defined new project, or create its agreed repository and delivery baseline | [New-project bootstrap](references/bootstrap.md) |
 | Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |
@@ -36,6 +38,6 @@ Resolve the intended project, target location if relevant, desired outcome, and 
 | Add or intentionally change observable behavior | [Feature](references/interactive.md#feature) |
 | Correct observed behavior against an established expectation | [Bug fix](references/interactive.md#bug-fix) |
 | Improve structure while preserving observable behavior | [Refactor](references/interactive.md#refactor) |
-| Resolve material ambiguity or triage an unrecognized request | [Discovery](references/discovery.md) |
+| Resolve material ambiguity in a scoped change | [Discovery](references/discovery.md) |
 
-For development in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small. If a request needs an unsupported workflow or execution mode, clarify its scope through discovery and report the boundary.
+For a routine change in an existing repository, read [project context and rigor](references/interactive.md#project-context-and-rigor), the selected workflow, and [verification and handback](references/interactive.md#verification-and-handback). Reuse current project context when it applies to this checkout and task. Classify a feature, bug fix, or refactor by its intended outcome even when the diff is small.
