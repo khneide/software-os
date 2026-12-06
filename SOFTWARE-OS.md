@@ -225,6 +225,8 @@ Markdown may be sufficient initially. Introduce a formal schema/parser only if i
 
 ## 9. Cross-project structure and artifact separation
 
+The [installation lifecycle design](docs/installation-design.md) records the agreed global and project scopes, project-only editable mode, and upgrade and removal behavior for Codex.
+
 Suggested source layout (not final, and not necessarily a natively discoverable skill layout):
 
 ```
