@@ -1,0 +1,30 @@
+[
+  {
+    "build_id": 1,
+    "build_number": 1,
+    "result_code": 2,
+    "status": "failed 'sh ./ci/check.sh' (failure)",
+    "builder": "project-checks",
+    "branch": "main",
+    "revision": "5420c60cb430ddf8bb8a55da6a3e09d0ea3136f0",
+    "checked_out_revision": "5420c60cb430ddf8bb8a55da6a3e09d0ea3136f0",
+    "check_result_code": 2,
+    "check_status": "'sh ./ci/check.sh' (failure)",
+    "check_output": "test_overdue_uses_persisted_loans_and_a_strict_date_boundary (test_cli.LoanCliTests) ... FAIL\n\n======================================================================\nFAIL: test_overdue_uses_persisted_loans_and_a_strict_date_boundary (test_cli.LoanCliTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"<worker checkout>/tests/test_cli.py\", line 34, in test_overdue_uses_persisted_loans_and_a_strict_date_boundary\n    self.assertEqual(\nAssertionError: '2026-12-05\\tProjector\\n2026-12-06\\tTripod' != '2026-12-05\\tProjector'\n- 2026-12-05\tProjector\n?           \t         -\n+ 2026-12-05\tProjector- 2026-12-06\tTripod\n\n----------------------------------------------------------------------\nRan 1 test in 0.097s\n\nFAILED (failures=1)",
+    "command_exit_code": 1
+  },
+  {
+    "build_id": 2,
+    "build_number": 2,
+    "result_code": 0,
+    "status": "build successful",
+    "builder": "project-checks",
+    "branch": "main",
+    "revision": "40dbe4a22f16bf8517f6cf570e45cbef90bd8d22",
+    "checked_out_revision": "40dbe4a22f16bf8517f6cf570e45cbef90bd8d22",
+    "check_result_code": 0,
+    "check_status": "'sh ./ci/check.sh'",
+    "check_output": "test_overdue_uses_persisted_loans_and_a_strict_date_boundary (test_cli.LoanCliTests) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.123s\n\nOK",
+    "command_exit_code": 0
+  }
+]
