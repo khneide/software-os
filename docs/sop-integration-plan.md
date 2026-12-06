@@ -13,14 +13,14 @@ This table is the implementation tracker. On starting a row, mark it **Active**.
 | 1A | AFK can prepare Matt’s unchanged local tickets | — | Ready | — |
 | 1B | One upstream revision installs and resolves reliably in Codex | — | Ready | — |
 | 2A | The installed entry runs the planning SOP through a real backlog | 1B | Pending | — |
-| 2B | The supervised whole-spec SOP delivers that backlog | 2A | Pending | — |
+| 2B | One feature request reaches a verified revision through the supervised SOP | 2A | Pending | — |
 | 3A | Approved AFK runs retain their executable and skill versions across upgrades | 1A, 1B | Pending | — |
 | 3B | Bounded AFK delivers the identical upstream backlog | 2B, 3A | Pending | — |
 | 4A | Routine changes use the applicable upstream skills | 2B | Pending | — |
 | 4B | Greenfield bootstrap hands off to the shared SOPs | 2A, 4A | Pending | — |
 | 5A | Stage and whole-SOP regressions can be measured and replayed | 3B, 4A, 4B | Pending | — |
 | 5B | An upstream upgrade can be proposed, tested, promoted and rolled back | 5A | Pending | — |
-| 6A | An installed release passes the full compatibility and failure matrix | 5B | Pending | — |
+| 6A | The installed release passes the pilots and accounts for each retained AFK component | 5B | Pending | — |
 
 Each row is a reviewable work item. Commit coherent, verified changes locally following repository convention. Rows 1A and 1B can proceed independently. **1A is first** because it fixes a reproduced failure through an existing public command. **3B is the first end-to-end milestone** at which a user can choose either delivery mode for the same upstream-authored inputs.
 
@@ -36,6 +36,20 @@ Each SOP has a Markdown contract naming the user’s intent, required inputs and
 | Explicit bounded unattended execution | Prepare the same spec and tickets with Software OS. Show the exact definition, obtain digest approval, then launch or resume with V3. | Independently verified final revision or a partial, paused or pending handback. A ready label supplies no run authorization. |
 | New project | Carry agreed discovery into the existing bootstrap procedure, confirm destination and authority, and establish the runnable baseline and its CI evidence. | A verified project plus an authoritative backlog reference ready for the same delivery SOP. |
 | Small edit, bug, refactor or review | Route from the requested outcome. Keep small edits lightweight, use `diagnosing-bugs` for diagnosis, `tdd` at a public seam, and `code-review` when the scope calls for it. Use architecture assessment for a design survey and `to-tickets` for a wide migration. | Verification against the reported symptom, agreed behavior or structural invariant. Carry durable evidence only as far as the project or next stage needs. |
+
+### Contracts for individual handoffs
+
+In the Markdown for each SOP, give every stage its own row with the inputs a fresh session can open, the producing skill or operation, the output and its location, and the check the receiving stage applies. Link to existing project records. Include any owner decision needed to continue in the handoff. The following contracts cover the main delivery paths. Apply the same fields to the routine-change paths when migrating them in 4A.
+
+| Handoff | Authoritative inputs | Output passed forward | Receiving stage’s success check |
+| --- | --- | --- | --- |
+| Intake to planning or implementation | Original report and comments, tracker conventions, maintainer’s decision | Triaged issue with brief or reference to existing work | Open the linked issue, confirm the disposition and resume at its indicated stage without creating a duplicate. |
+| Discovery to specification | User’s goal, agreed scope and examples, relevant glossary and decisions | Settled decisions and test boundary available to `to-spec` | A fresh reader can identify the user-visible outcome, exclusions and agreed test boundary. Open product decisions go back to the owner. |
+| Specification to ticketing | Authoritative spec and agreed testing decisions | Owner-reviewed tickets with acceptance criteria and blockers in the chosen tracker | Resolve each blocker, compare ticket coverage against the agreed scope, and identify which tickets can start. |
+| Ticketing to supervised implementation | Approved spec and tickets, project checks, checkout and Git authority | `implement-spec` integration revision, review and tracker closeout | Match resolved tickets to the delivered scope and verify the public behavior in a clean checkout of that revision. |
+| Ticketing to AFK launch | Original ticket and spec snapshots, check commands, limits and destination | Prepared run definition and the owner’s approval of its exact digest | Preflight resolves the inputs again and verifies that the approved digest still matches before dispatch. |
+| AFK execution to handback | Approved definition, journal, Git refs, check receipts and review | Handback identifying verified revisions, blocked work and any required next action | A fresh reader reconciles each reported outcome with Git and the checks for the indicated revision. |
+| Bootstrap to ongoing delivery | Agreed brief, authorized destination and project-owned checks | Runnable checkout, CI receipt and authoritative backlog reference | A fresh session verifies the receipt against the commit, opens the backlog, and identifies the first ready ticket. |
 
 ## Stage 1. Make the two systems compatible
 
@@ -56,6 +70,8 @@ Each SOP has a Markdown contract naming the user’s intent, required inputs and
 **2B — Make stock `implement-spec` the whole-spec route.** Write the supervised delivery stage using the installed dependency. Keep a single-ticket entry and a direct whole-spec entry. Preserve the existing explicit AFK route. Supply the actual spec, local tracker conventions, project checks and Git authority. If the host denies a required operation, use its ordinary approval path and surface a remaining denial with the current Git state.
 
 **Acceptance.** Starting with only the approved backlog reference, invoke the installed Software OS entry in a disposable clone. Capture the call to pinned `implement-spec`, A and C in separate worktrees where concurrency is supported, B after A lands, combined review, any review correction, ticket closeout and final revision. Replay the project checks and public CLI cases from a clean clone of that revision. Confirm no second coordinator was launched. Retain the original spec and tickets **before execution** so 3B can use identical bytes despite tracker closeout.
+
+**Single-request delivery pilot.** Start a fresh installed session on the equipment seed with a configured local tracker and no feature spec or tickets. Give it one request: “Deliver a feature that counts all equipment loans, lets me count those overdue on a date I choose, and documents where my loan data is stored.” The owner may clarify behavior, approve the test boundary and ticket breakdown, and grant scoped Git permissions. Software OS must carry that request through planning, ticketing, stock `implement-spec`, review and verification. Keep the interaction trace, artifact references, ticket outcomes, final revision and clean-checkout results. The pilot fails if the owner must name the next skill, invoke Software OS again or issue a second delivery request. Run this pilot in addition to the existing-backlog entry test.
 
 ## Stage 3. Offer the same backlog to bounded AFK
 
@@ -85,6 +101,8 @@ Use an observed failure or unnecessary handoff to drive a retrospective. Reuse u
 
 **Acceptance.** Replay one changed stage against a frozen input and replay its parent SOP through the normal entry. In a disposable candidate, change one blocker or omit a required handoff field and demonstrate the appropriate check fails. Compare a change to the SOP sequence and a change to a single skill pin independently. Record missed scope, incorrect closure, duplicated work, owner interventions and elapsed time. Observe run-to-run variability before using timing as a release criterion.
 
+For each migrated handoff, give a fresh session the stage contract and only its listed inputs in a disposable checkout. Record the artifact it produces and the receiving stage’s check result. If it needs an undocumented fact from an earlier conversation, fix the contract or its artifact reference and replay that stage.
+
 **5B — Deliver the upstream update and rollback workflow.** Implement a repeatable candidate-pin check and wire it to a scheduled check on the repository’s supported automation host when available. Keep a locally runnable equivalent. A proposed update includes upstream changes, renamed skills, dependency or license changes, affected SOPs and tracker-template differences. Preserve project edits to generated configuration. Generic reproducible defects follow upstream’s contribution channel. Keep project-specific fixes in adapters or SOPs.
 
 **Acceptance.** Exercise two known upstream revisions in a disposable upgrade. Detect a changed template or missing entry point, show the affected stage checks, and keep the last verified pin usable on failure. For a good candidate, run the affected stage checks and at least one full supervised SOP. Run the bounded failure suite if the package, approved inputs or runner changed. Revert to the prior pin and resume an already-started run. Document the actual schedule or the outstanding hosting prerequisite.
@@ -93,6 +111,8 @@ Use an observed failure or unnecessary handoff to drive a retrospective. Reuse u
 
 **6A — Run the release matrix and publish the supported scope in the repo.** Validate the installed skill and its dependency contents, run `python3 -m unittest discover -s tests`, and repeat the supervised and AFK public-entry pilots from clean installations. Record software and project revisions, original backlog hashes, final Git revisions, actual commands, outcomes, any blocked case and the decision for each local workflow being retired. Update the README, roadmap and release evaluation to match observed behavior.
 
-**Release acceptance.** A fresh user can enter by outcome, continue from an existing artifact, choose the appropriate coordinator, and inspect the final evidence. Both modes accept the same unchanged local backlog. Earlier enrollment, V2 bootstrap/CI and schema-1 recovery still work. Another maintainer can change one SOP stage, test the stage, run its parent procedure, and roll back the dependency. Mark the release complete only after the required evidence is present.
+**AFK component review.** In the release evaluation, record one row per local responsibility: approval and preflight, worker isolation, dependency scheduling, Git integration, recovery, and independent verification and handback. Each row names the guarantee a user needs, what stock `implement-spec` or the host already supplies, the acceptance case and evidence at the tested revision, and the decision to retain, narrow or retire the local responsibility. Record untested upstream behavior as unknown. For example, compare recovery against the successful upstream crash trial and identify which additional V3 failure cases justify local recovery code. A retained component needs a named guarantee and passing evidence. A retirement candidate needs a replacement parity check before removal. [Upstream comparison](upstream-dependency-audit.md) · [V3 failure cases](v3-release-evaluation.md)
+
+**Release acceptance.** Replay the 2B single-request delivery pilot on the release installation and confirm zero owner prompts to select a skill or restart the procedure. Verify entry from an existing artifact separately. Both modes accept the same unchanged local backlog. Earlier enrollment, V2 bootstrap/CI and schema-1 recovery still work. Another maintainer can replay the individual handoffs, change one stage, test the parent SOP, and roll back the dependency. Include the AFK component decisions and their evidence before marking the release complete.
 
 **Scope for later decisions.** The first release targets Codex and the local Markdown bridge already exercised in the audit. Supervised SOPs may use a project’s configured hosted tracker within its existing authority. Add a read-only GitHub or GitLab AFK importer when a project needs one, using stable issue IDs, brief comments, native blocker relationships, source versions and round-trip tests on that backend. Keep AFK concurrency and additional harnesses separate from this migration. The current plan calls for one tracked document and zero implementation work at handoff.
