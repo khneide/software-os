@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/software-os/scripts"))
-from afk_worker import CodexAdapter, SCRATCH, WorkerError, local_git, run_process
+from afk_worker import CodexAdapter, PROCESS_GUARD, SCRATCH, WorkerError, create_worktree, local_git, run_process
 
 
 class WorkerTests(unittest.TestCase):
@@ -121,6 +121,42 @@ class WorkerTests(unittest.TestCase):
             self.adapter.run_checks(self.checkout, self.definition["checks"], self.root / "receipts",
                                     time.monotonic() + 15, self.base)
         self.assertFalse((self.root / "receipts").exists())
+
+    def test_probe_and_check_use_isolated_host_guard_from_the_assigned_worktree(self):
+        worktree = self.root / "check-worktree"
+        create_worktree(self.checkout, worktree, self.base)
+        codex = self.root / "codex"
+        fixture = ROOT / "tests/fixtures/afk_github/offline_host.py"
+        codex.write_text(f"#!{sys.executable}\n" + fixture.read_text(encoding="utf-8"), encoding="utf-8")
+        codex.chmod(0o755)
+        self.adapter.executable = str(codex)
+        artifacts = self.root / "receipts"
+        checks = [["/bin/pwd", "-P"]]
+        guard = (
+            "import json, os, sys\n"
+            "print(json.dumps({'isolated': sys.flags.isolated, 'no_site': sys.flags.no_site, "
+            "'site_loaded': 'site' in sys.modules, 'paths': [os.path.realpath(path) for path in sys.path]}), "
+            "file=sys.stderr, flush=True)\n" + PROCESS_GUARD
+        )
+        with patch("afk_worker.PROCESS_GUARD", guard), patch(
+            "afk_worker.subprocess.Popen", wraps=subprocess.Popen,
+        ) as spawn:
+            receipt = self.adapter.run_checks(worktree, checks, artifacts, time.monotonic() + 15, self.base)
+
+        launches = [call for call in spawn.call_args_list if guard in call.args[0]]
+        self.assertEqual(len(launches), 2)
+        self.assertTrue(receipt["passed"])
+        self.assertEqual(receipt["checks"][0]["argv"], checks[0])
+        for launch, name in zip(launches, ("sandbox", "check-1")):
+            with self.subTest(name=name):
+                self.assertEqual(launch.args[0][:5], [sys.executable, "-I", "-S", "-c", guard])
+                self.assertEqual(launch.kwargs["cwd"], worktree)
+                startup = json.loads((artifacts / f"{name}.stderr").read_text(encoding="utf-8"))
+                self.assertEqual(startup["isolated"], 1)
+                self.assertEqual(startup["no_site"], 1)
+                self.assertFalse(startup["site_loaded"])
+                self.assertTrue(all(not Path(entry).is_relative_to(worktree) for entry in startup["paths"]))
+        self.assertEqual((artifacts / "check-1.stdout").read_text(encoding="utf-8").strip(), str(worktree))
 
     def test_completed_leader_does_not_leave_its_process_group_running(self):
         sentinel = self.root / "late-output"

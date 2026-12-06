@@ -193,8 +193,9 @@ def run_guarded(argv, cwd, deadline, env, stdin, stdout, stderr, on_start):
         if remaining <= 0:
             return {"exit_code": None, "timed_out": True}
         child_fds = (gate_child.fileno(), result_child.fileno())
+        # The guard starts in the worktree before the child enters its sandbox.
         process = subprocess.Popen(
-            [sys.executable, "-c", PROCESS_GUARD, *map(str, child_fds), str(remaining), *argv],
+            [sys.executable, "-I", "-S", "-c", PROCESS_GUARD, *map(str, child_fds), str(remaining), *argv],
             cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr,
             pass_fds=child_fds, start_new_session=True,
         )
