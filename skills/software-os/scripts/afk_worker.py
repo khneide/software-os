@@ -165,6 +165,8 @@ def subprocess_environment(worktree, scratch):
     safe_names = ("PATH", "LANG", "LC_ALL", "TZ", "DEVELOPER_DIR", "SDKROOT", "SYSTEMROOT")
     environment = {key: os.environ[key] for key in safe_names if key in os.environ}
     environment.update(HOME=str(scratch), TMPDIR=str(scratch), PWD=str(worktree), PYTHONDONTWRITEBYTECODE="1")
+    # Zsh uses TMPPREFIX for here-documents independently of TMPDIR.
+    environment["TMPPREFIX"] = str(scratch / "zsh")
     return environment
 
 

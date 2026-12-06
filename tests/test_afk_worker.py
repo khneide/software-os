@@ -91,6 +91,12 @@ class WorkerTests(unittest.TestCase):
             {"heading": "Public requirements", "line": 1}, {"heading": "Testing Decisions", "line": 3},
         ])
 
+    def test_worker_sets_zsh_temp_prefix_inside_its_scratch_directory(self):
+        scratch = self.checkout / SCRATCH
+        argv = self.adapter.worker_argv(self.checkout, scratch)
+        shell_environment = next(arg for arg in argv if arg.startswith("shell_environment_policy.set="))
+        self.assertIn(f"TMPPREFIX={json.dumps(str(scratch / 'zsh'))}", shell_environment)
+
     def test_denial_keeps_candidate_unstaged_and_records_the_denied_command(self):
         receipt = self.execute("fatal: could not lock ref: Operation not permitted")
         self.assertEqual(receipt["status"], "permission_denied")
