@@ -1,0 +1,156 @@
+{
+  "repository": "https://github.com/mattpocock/skills",
+  "revision": "f72828b1963140a33111a18bb3c4c64ebac305bc",
+  "license": {
+    "id": "MIT",
+    "path": "LICENSE",
+    "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
+  },
+  "entry_points": [
+    "code-review",
+    "diagnosing-bugs",
+    "grill-me",
+    "grill-with-docs",
+    "handoff",
+    "implement",
+    "implement-spec",
+    "improve-codebase-architecture",
+    "retro",
+    "setup-matt-pocock-skills",
+    "tdd",
+    "to-spec",
+    "to-tickets",
+    "triage"
+  ],
+  "skills": {
+    "code-review": {
+      "path": "skills/engineering/code-review",
+      "requires": [
+        "setup-matt-pocock-skills"
+      ],
+      "sha256": "4a0f79a80bbe5fd83267507c45e3a54297ab171cf2698166dff399829962f980"
+    },
+    "codebase-design": {
+      "path": "skills/engineering/codebase-design",
+      "requires": [],
+      "sha256": "d31c8b1c5a90b952e87fdec033f0027356859347fdc03a8ea04d8a87ede51261"
+    },
+    "diagnosing-bugs": {
+      "path": "skills/engineering/diagnosing-bugs",
+      "requires": [],
+      "sha256": "ebc8263580fa02d1c81a38a41691d811b48650adecb451434be6773a16c15ac9"
+    },
+    "domain-modeling": {
+      "path": "skills/engineering/domain-modeling",
+      "requires": [],
+      "sha256": "0f322ba36afbbcd55f85fa9ddce172a9f01eafdb3c69a53c6dcd2c5416e0488d"
+    },
+    "grill-me": {
+      "path": "skills/productivity/grill-me",
+      "requires": [
+        "grilling"
+      ],
+      "sha256": "fd439d7846faef7b6177e508f0b72bdb04def9a220dcf14880a59556f77476db"
+    },
+    "grill-with-docs": {
+      "path": "skills/engineering/grill-with-docs",
+      "requires": [
+        "domain-modeling",
+        "grilling"
+      ],
+      "sha256": "97bace4f5b3e85a1072e411e45cbdfebbbf6963fc5dedd8ac90244767a5c1be9"
+    },
+    "grilling": {
+      "path": "skills/productivity/grilling",
+      "requires": [],
+      "sha256": "1d2dcaa216816a403a2bb5b3eff5481ee8db3428c871ca50358ad0506c62ed19"
+    },
+    "handoff": {
+      "path": "skills/productivity/handoff",
+      "requires": [],
+      "sha256": "c61e7b5f59abf329565886740565f1e7dd98e8879aa23e9ed7801c3c50ab4d7d"
+    },
+    "implement": {
+      "path": "skills/engineering/implement",
+      "requires": [
+        "code-review",
+        "tdd"
+      ],
+      "sha256": "b3cda1ac57790b6ef3a58e9f4073f68061d14ca41702ae1acfa229c5df858531"
+    },
+    "implement-spec": {
+      "path": "skills/engineering/implement-spec",
+      "requires": [
+        "code-review",
+        "setup-matt-pocock-skills",
+        "tdd"
+      ],
+      "sha256": "c55112ef309f8b19410a3ed26c7859c0a3cf6333aaf5a8ff032ce021e9a9a9c0"
+    },
+    "improve-codebase-architecture": {
+      "path": "skills/engineering/improve-codebase-architecture",
+      "requires": [
+        "codebase-design",
+        "domain-modeling",
+        "grilling"
+      ],
+      "sha256": "507e2565ab042b2554b85e38dac98458dcfb50308aab3cfe4706e29ae1169608"
+    },
+    "pr": {
+      "path": "skills/engineering/pr",
+      "requires": [],
+      "sha256": "27e06baf86e5976c4252a4b194b05e173b17d3d06896cc0b08a6d834062665d9"
+    },
+    "retro": {
+      "path": "skills/engineering/retro",
+      "requires": [
+        "writing-for-agents"
+      ],
+      "sha256": "afdf5324ec1b0af508753766175b98819a287b6f8787eff1dcd48dcbfb1d45b2"
+    },
+    "setup-matt-pocock-skills": {
+      "path": "skills/engineering/setup-matt-pocock-skills",
+      "requires": [
+        "pr",
+        "triage"
+      ],
+      "sha256": "dbd226b4f45687ddcd9b771f9959d0ffea9356eb3cb332ff8e3bda6795991c8e"
+    },
+    "tdd": {
+      "path": "skills/engineering/tdd",
+      "requires": [
+        "code-review",
+        "codebase-design"
+      ],
+      "sha256": "bc34c40fa78accf21b0ea518124bfe379ed76dbf9f069f88a0f195797ad938ad"
+    },
+    "to-spec": {
+      "path": "skills/engineering/to-spec",
+      "requires": [
+        "setup-matt-pocock-skills"
+      ],
+      "sha256": "5674e06f27496ca3f1de72de8619061f675bd64154ca39e0827902d54597b686"
+    },
+    "to-tickets": {
+      "path": "skills/engineering/to-tickets",
+      "requires": [
+        "setup-matt-pocock-skills"
+      ],
+      "sha256": "7f37e30b3a5b24bf939eded470987a14250e2eda78c3da711cd59dc2f09034b3"
+    },
+    "triage": {
+      "path": "skills/engineering/triage",
+      "requires": [
+        "domain-modeling",
+        "grilling",
+        "setup-matt-pocock-skills"
+      ],
+      "sha256": "a3797ffc9c3372463211b33b373b11a2697ba506f966997787bc28689c132391"
+    },
+    "writing-for-agents": {
+      "path": "skills/productivity/writing-for-agents",
+      "requires": [],
+      "sha256": "2307d1aec2d9fb81776fc144d75956b28b9318fc6b6bd455d46f9cf35f8f48aa"
+    }
+  }
+}

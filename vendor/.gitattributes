@@ -1,0 +1,2 @@
+# Retain the upstream Git blob bytes on every platform.
+/mattpocock-skills/** -text -whitespace

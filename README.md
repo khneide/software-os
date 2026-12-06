@@ -6,24 +6,17 @@ Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pi
 
 ## Install for Codex in one repository
 
-You need Codex, Git, Python 3.9 or later, and a local checkout of Software OS. From **any directory inside the target Git worktree**, run the following in a POSIX shell. Replace the quoted path with the absolute path to your Software OS checkout. The command copies the complete skill and stops if the destination already exists.
+You need Codex, Git, Python 3.9 or later, and a local checkout of Software OS. Run the installer from the directory where you will launch Codex in the target Git worktree. Replace the quoted path with the absolute path to your Software OS checkout.
 
 ```sh
-python3 - '/absolute/path/to/software-os' <<'PY'
-import os
-from pathlib import Path
-import shutil
-import subprocess
-import sys
-
-source = Path(sys.argv[1]) / 'skills' / 'software-os'
-root = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'])
-target = Path(os.fsdecode(root.removesuffix(b'\n'))) / '.agents/skills/software-os'
-shutil.copytree(source, target)
-PY
+python3 '/absolute/path/to/software-os/scripts/install_codex.py'
 ```
 
-To update an existing copy, move the installed `.agents/skills/software-os/` directory to a backup location outside any directory Codex scans for skills. Rerun the copy command with the updated checkout and start a fresh Codex session. Refresh enrollment separately if the managed instructions need an update.
+The installer copies Software OS to `.agents/skills/software-os/` and the selected Matt Pocock skills and MIT license to `.agents/skills/software-os-upstream/`. It works offline from the bundled [upstream lock](vendor/mattpocock-skills.lock.json). A matching local skill already visible to Codex is reused. When multiple local copies are visible or a copy differs, the installer reports the paths for you to resolve. The install exposes pinned skills under local names such as `tdd`. Codex lists skills from the independently installed upstream plugin under `mattpocock-skills:*`.
+
+To develop against the checkout, run the same command with `--link`. This links the project’s missing skills to the Software OS checkout and reuses a matching personal development symlink such as `~/.agents/skills/software-os`. Start a fresh Codex session after changing the linked checkout.
+
+To update a copied installation, move the installer-created copies to a backup location outside Codex’s skill search paths. Rerun the installer from the updated checkout and start a fresh Codex session. Refresh enrollment separately if the managed instructions need an update.
 
 ## Use Software OS
 
@@ -48,7 +41,7 @@ For an idea without a repository, open a session from a checkout where the skill
 | `$software-os Refresh this repository's Software OS instructions.` | Syncs the managed section with the installed skill's bundled revision. Repeating a refresh at the same revision leaves the file intact. |
 | `$software-os Stop using Software OS by default here.` | Removes the managed section and preserves project-authored text. An otherwise empty file created by enrollment is removed. |
 
-If someone has edited the managed section, the helper stops for owner review. After removing enrollment, start a fresh session to return to one-off invocation. To uninstall as well, then delete the target repository's `.agents/skills/software-os/` directory.
+If someone has edited the managed section, the helper stops for owner review. After removing enrollment, start a fresh session to return to one-off invocation. To uninstall as well, remove the copies or links created by the installer in this project. Reused skills belong to their original installations.
 
 ## Project status
 
