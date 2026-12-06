@@ -13,7 +13,7 @@ CHECKBOX = re.compile(r" {0,3}[-+*][ \t]+\[[ xX]\][ \t]+(\S.*)")
 LIST_ITEM = re.compile(r"[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+")
 BRIEF_FIELD = re.compile(r"\*\*[^*]+:\*\*(?:[ \t].*)?$")
 BRIEF_ACCEPTANCE = re.compile(r"\*\*acceptance criteria:?\*\*:?", re.IGNORECASE)
-HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)")
+INLINE_CODE_OR_COMMENT = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?(?:-->|\Z)")
 TOP_PARENT = re.compile(r" {0,3}Part of[ \t]+(.+)", re.IGNORECASE)
 TOP_BLOCKERS = re.compile(r" {0,3}(?:Blocked by:|\*\*Blocked by:\*\*)[ \t]*(.*)", re.IGNORECASE)
 NO_BLOCKERS = re.compile(r"(?:[-+*][ \t]+)?none(?:[ \t]*\(can start immediately\))?\.?", re.IGNORECASE)
@@ -53,8 +53,14 @@ def markdown_lines(body):
             fence = opener[1]
             yield ""
             continue
-        in_comment = "<!--" in line and line.rfind("<!--") > line.rfind("-->")
-        yield HTML_COMMENT.sub("", line)
+        def keep_code(token):
+            nonlocal in_comment
+            if token[1]:
+                return token[0]
+            in_comment = not token[0].endswith("-->")
+            return ""
+
+        yield INLINE_CODE_OR_COMMENT.sub(keep_code, line)
 
 
 def heading(line):

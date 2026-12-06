@@ -1,4 +1,4 @@
-"""Read a stable set of GitHub issue inputs for a local AFK run."""
+"""Prepare a stable set of GitHub issue inputs for a local AFK run."""
 
 import argparse
 import json
@@ -386,6 +386,7 @@ def capture(issue_url, ticket_numbers=None, *, text_backed=False, text_blockers=
 def main():
     sys.dont_write_bytecode = True
     from afk import PreflightError, checkout_root
+    from afk_github_snapshot import publish
     from afk_github_tickets import TicketInterpretationError, interpret, text_blockers
 
     def criterion(value):
@@ -425,7 +426,7 @@ def main():
         url = args.issue if args.issue is not None else args.spec
         source = capture(url, args.ticket, text_backed=args.text_backed, text_blockers=text_blockers)
         result = interpret(source, ready_label=args.ready_label, brief_urls=args.brief_url, prose=prose)
-        print(json.dumps({"checkout": str(checkout), **result}, indent=2, sort_keys=True))
+        print(json.dumps(publish(checkout, result), indent=2, sort_keys=True))
     except (GitHubImportError, TicketInterpretationError, PreflightError, OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
 

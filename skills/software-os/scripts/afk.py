@@ -30,6 +30,7 @@ UPSTREAM_FIELD = re.compile(
 )
 UPSTREAM_REFERENCE = re.compile(r"#?([0-9]+)(?:\.|:[ \t]*(\S.*))?")
 CHECKBOX = re.compile(r"[-+*][ \t]+\[[ xX]\][ \t]+\S.*")
+GITHUB_TICKET_MARKER = "<!-- software-os github-ticket v1 -->"
 
 
 class PreflightError(Exception):
@@ -219,9 +220,10 @@ def ticket_dependencies(snapshot, tickets_by_path):
     return dependencies
 
 
-def upstream_ticket_body(markdown):
+def upstream_ticket_body(markdown, *, github=False):
     """Read ticket fields and criteria in the main body, before comments and other sections."""
-    markdown = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown, flags=re.DOTALL)
+    if not github:
+        markdown = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown, flags=re.DOTALL)
     fence = None
     for line in markdown.strip().splitlines()[1:]:
         marker = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)
@@ -308,6 +310,7 @@ def ticket_snapshots(checkout, names, spec):
     tickets = []
     identifiers = set()
     upstream_blockers = {}
+    github_tickets = set()
     tickets_by_number = {}
     tickets_by_title = {}
     for name in names:
@@ -320,8 +323,14 @@ def ticket_snapshots(checkout, names, spec):
         identifiers.add(identifier)
         ticket["id"] = identifier
         markdown = ticket["markdown"].replace("\r\n", "\n").strip()
-        heading = UPSTREAM_TITLE.fullmatch(markdown.splitlines()[0])
-        body = list(upstream_ticket_body(markdown)) if heading else []
+        lines = markdown.splitlines()
+        heading = UPSTREAM_TITLE.fullmatch(lines[0])
+        github = lines[1:2] == [GITHUB_TICKET_MARKER]
+        if github:
+            if not heading:
+                raise PreflightError(f"{name} needs a numbered GitHub ticket title.")
+            github_tickets.add(identifier)
+        body = list(upstream_ticket_body(markdown, github=github)) if heading else []
         has_blocker_field = any(
             (field[1] or field[2]).casefold() == "blocked by"
             for line in body if (field := UPSTREAM_FIELD.fullmatch(line))
@@ -329,7 +338,7 @@ def ticket_snapshots(checkout, names, spec):
         headings = {match[1].casefold() for match in HEADING.finditer(markdown)}
         has_legacy_sections = {"acceptance criteria", "blocked by"} <= headings
         # The local blocker field takes precedence over legacy headings quoted in comments.
-        if heading and (has_blocker_field or not has_legacy_sections):
+        if heading and (github or has_blocker_field or not has_legacy_sections):
             number, title, blockers = upstream_ticket(ticket, heading, body, spec)
             if number in tickets_by_number:
                 raise PreflightError(f"Duplicate issue number {number!r} in {name}.")
@@ -342,8 +351,10 @@ def ticket_snapshots(checkout, names, spec):
     tickets_by_path = {ticket["path"]: ticket["id"] for ticket in tickets}
     for ticket in tickets:
         if ticket["id"] in upstream_blockers:
+            # Imported blockers are issue numbers. A title can contain the same text.
+            titles = {} if ticket["id"] in github_tickets else tickets_by_title
             ticket["depends_on"] = upstream_dependencies(
-                ticket, upstream_blockers[ticket["id"]], tickets_by_number, tickets_by_title,
+                ticket, upstream_blockers[ticket["id"]], tickets_by_number, titles,
             )
         else:
             ticket["depends_on"] = ticket_dependencies(ticket, tickets_by_path)
