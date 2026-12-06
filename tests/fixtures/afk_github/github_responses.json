@@ -1,0 +1,308 @@
+{
+  "repos/acme/equipment": {
+    "id": 701,
+    "full_name": "acme/equipment",
+    "html_url": "https://github.com/acme/equipment"
+  },
+  "repos/acme/equipment/issues/42": {
+    "id": 9042,
+    "number": 42,
+    "url": "https://api.github.com/repos/acme/equipment/issues/42",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/42",
+    "title": "Report equipment loans",
+    "body": "Add equipment reporting commands. Keep the database format.\n",
+    "labels": [],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/43": {
+    "id": 9043,
+    "number": 43,
+    "url": "https://api.github.com/repos/acme/equipment/issues/43",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/43",
+    "title": "Count all loans",
+    "body": "## Parent\n\nReport equipment loans #42\n\n## What to build\n\nPrint the number of recorded loans.\n\n## Acceptance criteria\n\n- [ ] Print the count and exit successfully.\n- [ ] An empty database prints zero.\n\n## Blocked by\n\n- None (can start immediately).\n",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/44": {
+    "id": 9044,
+    "number": 44,
+    "url": "https://api.github.com/repos/acme/equipment/issues/44",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/44",
+    "title": "Count overdue loans as of a date",
+    "body": "## Acceptance criteria\n\n- [ ] Report overdue loans.\n",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 2,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/45": {
+    "id": 9045,
+    "number": 45,
+    "url": "https://api.github.com/repos/acme/equipment/issues/45",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/45",
+    "title": "Document the database location",
+    "body": "## Acceptance criteria\n\n- [ ] Link the database location page from the main documentation.\n",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/57": {
+    "id": 9057,
+    "number": 57,
+    "url": "https://api.github.com/repos/acme/equipment/issues/57",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/57",
+    "title": "Correct the overdue count",
+    "body": "The command currently includes loans due today.\n\n## Acceptance criteria\n\n- [ ] Exclude loans due today.\n- [ ] Keep the existing output format.\n",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/58": {
+    "id": 9058,
+    "number": 58,
+    "url": "https://api.github.com/repos/acme/equipment/issues/58",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/issues/58",
+    "title": "Clarify the database error",
+    "body": "Print the missing database path and exit with status 2. Keep the existing exit codes for other errors.\n",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z"
+  },
+  "repos/acme/equipment/issues/60": {
+    "id": 9060,
+    "number": 60,
+    "url": "https://api.github.com/repos/acme/equipment/issues/60",
+    "repository_url": "https://api.github.com/repos/acme/equipment",
+    "html_url": "https://github.com/acme/equipment/pull/60",
+    "title": "Open a pull request",
+    "body": "A pull request also appears in the GitHub issues API.",
+    "labels": [
+      {
+        "id": 15,
+        "name": "ready-for-agent",
+        "description": "Ready for a coding agent",
+        "default": false,
+        "color": "0e8a16"
+      }
+    ],
+    "state": "open",
+    "state_reason": null,
+    "comments": 0,
+    "user": {
+      "id": 11,
+      "login": "equipment-user",
+      "type": "User"
+    },
+    "author_association": "NONE",
+    "updated_at": "2026-01-15T10:30:00Z",
+    "pull_request": {
+      "url": "https://api.github.com/repos/acme/equipment/pulls/60",
+      "html_url": "https://github.com/acme/equipment/pull/60"
+    }
+  },
+  "repos/acme/equipment/issues/44/comments": [
+    [
+      {
+        "id": 3101,
+        "issue_url": "https://api.github.com/repos/acme/equipment/issues/44",
+        "html_url": "https://github.com/acme/equipment/issues/44#issuecomment-3101",
+        "body": "What happens if a loan is due today?\n\nThe issue template had this example:\n\n> ## Blocked by\n> - #99\n",
+        "user": {
+          "id": 11,
+          "login": "equipment-user",
+          "type": "User"
+        },
+        "author_association": "NONE",
+        "updated_at": "2026-01-15T10:30:00Z"
+      }
+    ],
+    [
+      {
+        "id": 3102,
+        "issue_url": "https://api.github.com/repos/acme/equipment/issues/44",
+        "html_url": "https://github.com/acme/equipment/issues/44#issuecomment-3102",
+        "body": "## Agent Brief\n\n**Summary:** Add an as-of date to the count command.\n\n**Acceptance criteria:**\n- [ ] Count loans with due dates strictly earlier\n  than the supplied date.\n\n**Out of scope:**\n- Moving the database.\n",
+        "user": {
+          "id": 10,
+          "login": "equipment-maintainer",
+          "type": "User"
+        },
+        "author_association": "OWNER",
+        "updated_at": "2026-01-15T10:30:00Z"
+      }
+    ]
+  ],
+  "repos/acme/equipment/issues/42/sub_issues": [
+    [
+      {
+        "id": 9043,
+        "number": 43,
+        "html_url": "https://github.com/acme/equipment/issues/43",
+        "repository_url": "https://api.github.com/repos/acme/equipment",
+        "state": "open",
+        "state_reason": null
+      },
+      {
+        "id": 9044,
+        "number": 44,
+        "html_url": "https://github.com/acme/equipment/issues/44",
+        "repository_url": "https://api.github.com/repos/acme/equipment",
+        "state": "open",
+        "state_reason": null
+      }
+    ],
+    [
+      {
+        "id": 9045,
+        "number": 45,
+        "html_url": "https://github.com/acme/equipment/issues/45",
+        "repository_url": "https://api.github.com/repos/acme/equipment",
+        "state": "open",
+        "state_reason": null
+      },
+      {
+        "id": 9046,
+        "number": 46,
+        "html_url": "https://github.com/acme/equipment/issues/46",
+        "repository_url": "https://api.github.com/repos/acme/equipment",
+        "state": "open",
+        "state_reason": null
+      }
+    ]
+  ],
+  "repos/acme/equipment/issues/43/dependencies/blocked_by": [
+    []
+  ],
+  "repos/acme/equipment/issues/42/comments": [
+    []
+  ],
+  "repos/acme/equipment/issues/43/comments": [
+    []
+  ],
+  "repos/acme/equipment/issues/45/comments": [
+    []
+  ],
+  "repos/acme/equipment/issues/57/comments": [
+    []
+  ],
+  "repos/acme/equipment/issues/58/comments": [
+    []
+  ],
+  "repos/acme/equipment/issues/44/dependencies/blocked_by": [
+    [
+      {
+        "id": 9043,
+        "number": 43,
+        "html_url": "https://github.com/acme/equipment/issues/43",
+        "repository_url": "https://api.github.com/repos/acme/equipment",
+        "state": "open",
+        "state_reason": null
+      }
+    ]
+  ],
+  "repos/acme/equipment/issues/45/dependencies/blocked_by": [
+    []
+  ],
+  "repos/acme/equipment/issues/57/dependencies/blocked_by": [
+    []
+  ],
+  "repos/acme/equipment/issues/58/dependencies/blocked_by": [
+    []
+  ]
+}
