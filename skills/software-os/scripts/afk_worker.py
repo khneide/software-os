@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from afk import COMMIT_ID, PreflightError, definition_digest, git, require_base
+from afk import COMMIT_ID, HEADING, PreflightError, definition_digest, git, require_base
 
 
 PROFILE = "software-os-afk"
@@ -132,9 +132,26 @@ def assignment(definition, attempt):
         "approved_definition_sha256": definition_digest(definition), "ticket": ticket, "spec": spec,
         "checks": definition["checks"], "scratch": str(attempt.scratch),
     }
+    guidance = ""
+    if definition.get("schema_version") == 2:
+        spec["snapshot"] = str(attempt.artifacts / "spec.md")
+        spec["sections"] = [
+            {"heading": heading[1], "line": number}
+            for number, line in enumerate(spec["markdown"].splitlines(), 1)
+            if (heading := HEADING.fullmatch(line))
+        ]
+        inputs["tdd"] = str(Path(definition["run_dir"]) / "execution/upstream/tdd/SKILL.md")
+        guidance = (
+            "Use the full approved spec snapshot and its section references to locate requirements. Apply "
+            "shared implementation and testing decisions and exclusions to this ticket. For a behavior change, "
+            "read the pinned TDD skill at the supplied path and consult its linked references as needed. "
+            "Use the test seam agreed in the approved spec or ticket. If the seam remains unclear, report a "
+            "blocker for the owner. "
+        )
     return (
         "Implement the selected ticket in the assigned checkout. Use the Markdown snapshots as project context "
         "and follow the checkout's conventions. Leave uncommitted edits for the coordinator to inspect. "
+        f"{guidance}"
         "For a behavior change, start with a focused failing test through the public interface. Implement the "
         "smallest passing slice, then run the focused and relevant existing checks. For documentation, verify "
         "the documented behavior directly. Keep temporary output in the assigned scratch "
@@ -337,6 +354,10 @@ class CodexAdapter:
         attempt = create_attempt(definition, ticket_id, number, base)
         path = attempt.artifacts / "worker.json"
         prompt = attempt.artifacts / "assignment.txt"
+        if definition.get("schema_version") == 2:
+            snapshot = attempt.artifacts / "spec.md"
+            snapshot.write_bytes(definition["spec"]["markdown"].encode("utf-8"))
+            snapshot.chmod(0o400)
         prompt.write_text(assignment(definition, attempt), encoding="utf-8")
         trace = attempt.artifacts / "worker.jsonl"
         errors = attempt.artifacts / "worker.stderr"

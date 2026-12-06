@@ -67,6 +67,8 @@ python3 "$skill_dir/scripts/afk.py" launch --checkout "$checkout" --plan "$plan"
 
 The host retains the approved files under `<run_dir>/execution/` and starts the verified adapter from that copy. It probes the worker boundary before updating Git, then runs ready tickets one at a time in fresh Codex sessions. A dependent ticket starts after its prerequisite passes checks on the integration branch. The coordinator journals each candidate and the expected integration tip before advancing the approved ref. Independent tickets can proceed when a retryable failure exhausts its attempt allowance. A conflicting ref update or failed check at the integrated tip pauses integration for review.
 
+For new runs, each worker receives the full approved spec and a read-only snapshot with section references. Include shared implementation constraints, exclusions, and the agreed public test seam in the approved spec or ticket. Behavior changes use the pinned TDD guidance from the retained execution bundle. Worker edits stay within the assigned worktree.
+
 After an interruption, use the same plan and approved digest from the authorized host.
 
 ```sh

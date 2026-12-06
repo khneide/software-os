@@ -75,6 +75,22 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(local_git(self.checkout, "rev-parse", "HEAD"), self.base)
         self.assertFalse((self.checkout / "new.bin").exists())
 
+    def test_versioned_worker_gets_approved_spec_sections_and_retained_tdd(self):
+        self.definition.update(schema_version=2, run_dir=str(self.root / "run"))
+        spec = "# Public requirements\n\n## Testing Decisions\n\nUse the public API.\n"
+        self.definition["spec"]["markdown"] = spec
+        receipt = self.execute()
+        self.assertEqual(receipt["status"], "candidate")
+        instructions, payload = Path(receipt["assignment"]).read_text(encoding="utf-8").split("\n\n", 1)
+        inputs = json.loads(payload)
+        self.assertIn("read the pinned TDD skill", instructions)
+        self.assertEqual(inputs["tdd"], str(self.root / "run/execution/upstream/tdd/SKILL.md"))
+        self.assertEqual(inputs["spec"]["markdown"], spec)
+        self.assertEqual(Path(inputs["spec"]["snapshot"]).read_bytes(), spec.encode("utf-8"))
+        self.assertEqual(inputs["spec"]["sections"], [
+            {"heading": "Public requirements", "line": 1}, {"heading": "Testing Decisions", "line": 3},
+        ])
+
     def test_denial_keeps_candidate_unstaged_and_records_the_denied_command(self):
         receipt = self.execute("fatal: could not lock ref: Operation not permitted")
         self.assertEqual(receipt["status"], "permission_denied")
