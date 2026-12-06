@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, TemporaryFile
+import time
 
 
 PLAN_FIELDS = {
@@ -97,7 +98,7 @@ def git(checkout, *arguments, isolated=False):
     return os.fsdecode(result.stdout).removesuffix("\n")
 
 
-def write_git_patch(checkout, path, *diff_arguments, skip_empty=False):
+def write_git_patch(checkout, path, *diff_arguments, skip_empty=False, deadline=None):
     """Publish the raw output of an isolated Git diff and return its byte count and SHA-256."""
     argv, environment = git_invocation(
         checkout, ("diff", "--no-ext-diff", "--no-textconv", "--binary", *diff_arguments), isolated=True,
@@ -106,7 +107,13 @@ def write_git_patch(checkout, path, *diff_arguments, skip_empty=False):
         temporary = Path(output.name)
         try:
             with TemporaryFile(mode="w+b", dir=path.parent) as errors:
-                result = subprocess.run(argv, env=environment, stdout=output, stderr=errors)
+                timeout = None if deadline is None else max(0, deadline - time.monotonic())
+                if timeout == 0:
+                    raise PreflightError("The approved runtime expired before generating the review patch.")
+                try:
+                    result = subprocess.run(argv, env=environment, stdout=output, stderr=errors, timeout=timeout)
+                except subprocess.TimeoutExpired as error:
+                    raise PreflightError("The approved runtime expired while generating the review patch.") from error
                 if result.returncode:
                     errors.seek(0)
                     detail = os.fsdecode(errors.read(GIT_DIAGNOSTIC_LIMIT)).strip()
@@ -116,7 +123,11 @@ def write_git_patch(checkout, path, *diff_arguments, skip_empty=False):
             if size or not skip_empty:
                 output.seek(0)
                 for block in iter(lambda: output.read(PATCH_HASH_BLOCK_SIZE), b""):
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise PreflightError("The approved runtime expired while hashing the review patch.")
                     digest.update(block)
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise PreflightError("The approved runtime expired before retaining the review patch.")
                 os.fsync(output.fileno())
                 os.replace(temporary, path)
             return size, digest.hexdigest()

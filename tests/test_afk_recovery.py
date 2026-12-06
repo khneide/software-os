@@ -347,11 +347,21 @@ CodexAdapter = ReleaseA
         handback = scripts / "afk_handback.py"
         handback.write_text(handback.read_text() + """
 
-class FixtureReviewer:
-    def review(self, coord, worktree, artifacts, revision):
+class FixtureReviewer(CodexReviewer):
+    def __init__(self):
+        pass
+
+    def prove_read_only(self, worktree, scratch, artifacts, patch, deadline):
+        pass
+
+    def review_turn(self, coord, worktree, scratch, artifacts, guidance, inputs, binding, used_threads):
         artifacts.mkdir()
-        receipt = {"revision": revision, "passed": True, "thread_id": "release-A-review"}
-        write_receipt(artifacts / "review.json", receipt)
+        receipt = {
+            **binding, "thread_id": f"release-A-review-{artifacts.name}", "verdict": "passed",
+            "blockers": [], "summary": "The frozen release received the exact patch.",
+            "exit_code": 0, "timed_out": False, "turn_completed": True, "denied": False,
+        }
+        write_receipt(artifacts / "receipt.json", receipt)
         return receipt
 
 CodexReviewer = FixtureReviewer

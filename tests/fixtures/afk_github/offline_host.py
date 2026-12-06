@@ -1,5 +1,7 @@
 """Replay the model and sandbox transport while the installed AFK CLI owns the run."""
 
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -44,18 +46,25 @@ def implement(worktree, assignment):
 
 def review(arguments, assignment):
     patch = Path(assignment["patch"])
-    contents = patch.read_text(encoding="utf-8")
-    assert all(f"diff --git a/{name}" in contents for name in (
+    payload = assignment["patch_content"]
+    assert payload["encoding"] in ("utf-8", "base64")
+    contents = (payload["content"].encode("utf-8") if payload["encoding"] == "utf-8"
+                else base64.b64decode(payload["content"], validate=True))
+    assert assignment["offset"] == 0 and assignment["length"] == len(contents)
+    assert assignment["patch_size"] == len(contents) and contents == patch.read_bytes()
+    assert assignment["patch_sha256"] == assignment["slice_sha256"] == hashlib.sha256(contents).hexdigest()
+    assert all(f"diff --git a/{name}".encode() in contents for name in (
         "equipment.py", "tests/test_equipment.py", "README.md", "docs/database-location.md",
     ))
     event("thread.started", thread_id="fixture-reviewer")
-    event("item.completed", item={
-        "type": "command_execution", "command": f"cat {patch}",
-        "exit_code": 0, "aggregated_output": contents,
-    })
+    binding = {key: assignment[key] for key in ("revision", "patch_size", "patch_sha256", "offset", "length", "slice_sha256")}
+    schema = Path(arguments[arguments.index("--output-schema") + 1])
+    assert set(json.loads(schema.read_text(encoding="utf-8"))["required"]) == binding.keys() | {
+        "verdict", "blockers", "summary",
+    }
     answer = Path(arguments[arguments.index("--output-last-message") + 1])
     answer.write_text(json.dumps({
-        "revision": assignment["revision"], "verdict": "passed", "blockers": [],
+        **binding, "verdict": "passed", "blockers": [],
         "summary": "Scripted reviewer inspected the equipment delivery fixture patch.",
     }), encoding="utf-8")
 

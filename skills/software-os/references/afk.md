@@ -121,7 +121,7 @@ Resume rechecks an integrated revision when verification is missing and preserve
 
 ## Verify and hand back
 
-The coordinator reruns project checks in a separate clean checkout of the verified integration SHA. A fresh read-only Codex session inspects the combined diff against the approved scope and project conventions. Success requires every ticket, the exact final checks, and the independent review to pass.
+The coordinator reruns project checks in a separate clean checkout of the verified integration SHA. It supplies the retained combined diff to fresh read-only Codex review turns with the accepted tickets, spec guidance, and check results. Larger diffs use bounded slices and a final review of the whole change that incorporates each slice's findings. The first handback and later resumes validate the review receipts against the retained patch bytes. Missing coverage or a blocked review leaves verification incomplete. Success requires every ticket, the exact final checks, and the independent review to pass.
 
 When the owner requires existing CI evidence, add an optional `ci` object to the draft. Set `receipt` to the absolute canonical path of a trusted local job receipt outside the checkout and run directory. Set `argv` to the expected CI command argument array. The authorized CI system supplies a JSON object with the exact checkout `revision`, a `job_id` string, the matching `argv`, and an integer `exit_code`. The coordinator reads this receipt and retains its result. CI execution and publication remain with the authorized CI system. Missing, mismatched, or failing CI evidence leaves final verification pending. Resume the same approved run when its receipt becomes available.
 

@@ -1,9 +1,11 @@
+import base64
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -14,20 +16,54 @@ import afk_coordinator as coordinator
 from afk_github_snapshot import publish
 from afk_handback import CodexReviewer, write_handback
 from afk_recovery import resume
+from afk_review import PATCH_SLICE_BYTES, REVIEW_ASSIGNMENT_BYTES, patch_slices, review_coverage
 from afk_worker import local_git, write_receipt
 
 
-class RecordingReviewer:
+class RecordingReviewer(CodexReviewer):
     def __init__(self):
+        self.executable = "/mock/codex"
         self.calls = []
+        self.assignments = []
+        self.alter_answer = None
+        self.after_review = None
 
     def review(self, coord, worktree, artifacts, revision):
         self.calls.append((revision, local_git(worktree, "rev-parse", "HEAD")))
         self.changed_files = local_git(worktree, "diff", "--name-only", coord.definition["base_sha"], revision)
-        artifacts.mkdir()
-        receipt = {"revision": revision, "passed": True, "thread_id": "independent-review"}
-        write_receipt(artifacts / "review.json", receipt)
+        with patch.object(self, "prove_read_only"), patch("afk_handback.run_process", side_effect=self.run_review):
+            receipt = super().review(coord, worktree, artifacts, revision)
+        if self.after_review:
+            self.after_review(artifacts, receipt)
         return receipt
+
+    def run_review(self, argv, worktree, trace, errors, deadline, *, input_path, env):
+        raw = input_path.read_bytes()
+        assert len(raw) <= REVIEW_ASSIGNMENT_BYTES
+        assignment = json.loads(raw.split(b"\n\n", 1)[1])
+        self.assignments.append(assignment)
+        schema = Path(argv[argv.index("--output-schema") + 1])
+        properties = json.loads(schema.read_text())["properties"]
+        answer = {key: assignment[key] for key in properties.keys() - {"verdict", "summary", "blockers"}}
+        answer.update(verdict="passed", summary="Reviewed the supplied patch bytes.", blockers=[])
+        events = [
+            {"type": "thread.started", "thread_id": f"independent-review-{len(self.assignments)}"},
+            {"type": "turn.completed"},
+        ]
+        result = {"exit_code": 0, "timed_out": False}
+        if self.alter_answer:
+            self.alter_answer(assignment, answer, events, result)
+        trace.write_text("\n".join(map(json.dumps, events)) + "\n")
+        if answer:
+            write_receipt(Path(argv[argv.index("--output-last-message") + 1]), answer)
+        return result
+
+
+def delivered_bytes(assignment):
+    payload = assignment["patch_content"]
+    if payload["encoding"] == "base64":
+        return base64.b64decode(payload["content"], validate=True)
+    return payload["content"].encode("utf-8")
 
 
 class HandbackTests(unittest.TestCase):
@@ -129,6 +165,14 @@ class HandbackTests(unittest.TestCase):
         self.assertEqual(verified["checks"]["checks"][0]["exit_code"], 0)
         self.assertEqual(verified["review"]["revision"], tip)
         self.assertTrue(Path(verified["review"]["receipt"]).is_file())
+        assignment, = self.reviewer.assignments
+        expected = Path(verified["review"]["patch"]).read_bytes()
+        self.assertEqual(delivered_bytes(assignment), expected)
+        self.assertEqual(assignment["patch_sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertEqual(assignment["patch_size"], len(expected))
+        self.assertEqual([entry["id"] for entry in assignment["accepted_tickets"]], ["a", "b", "c"])
+        self.assertIn("Record a.", assignment["accepted_tickets"][0]["markdown"])
+        self.assertEqual(assignment["project_checks"]["checks"][0]["exit_code"], 0)
         self.assertEqual(len(result["tickets"]), 3)
         for ticket in result["tickets"]:
             self.assertEqual(ticket["status"], "verified")
@@ -155,6 +199,153 @@ class HandbackTests(unittest.TestCase):
         self.assertEqual(Path(evidence["patch"]).read_bytes(), expected)
         self.assertEqual(evidence["patch_size"], len(expected))
         self.assertEqual(evidence["patch_sha256"], hashlib.sha256(expected).hexdigest())
+
+    def use_large_candidate(self):
+        dispatch = self.adapter.run_ticket
+
+        def run_ticket(definition, ticket, attempt, base, deadline):
+            receipt = dispatch(definition, ticket, attempt, base, deadline)
+            if ticket == "a":
+                worktree = Path(receipt["worktree"])
+                (worktree / "long.txt").write_bytes(b"\xffnote\n" + b"z" * (2 * PATCH_SLICE_BYTES))
+                local_git(worktree, "add", "--", "long.txt")
+                receipt["candidate_tree"] = local_git(worktree, "write-tree")
+            return receipt
+
+        self.adapter.run_ticket = run_ticket
+
+    def test_multislice_review_supplies_every_byte_then_synthesizes_findings(self):
+        self.use_large_candidate()
+        report = self.report(self.launch())
+        self.assertEqual(report["status"], "verified")
+        evidence = report["verification"]["review"]
+        *slices, synthesis = self.reviewer.assignments
+        self.assertGreater(len(slices), 1)
+        self.assertEqual(evidence["slice_count"], len(slices))
+        self.assertEqual(b"".join(map(delivered_bytes, slices)), Path(evidence["patch"]).read_bytes())
+        self.assertTrue(any(item["patch_content"]["encoding"] == "base64" for item in slices))
+        self.assertTrue(any(item["length"] == PATCH_SLICE_BYTES and item["file_header"] ==
+                            "diff --git a/long.txt b/long.txt" for item in slices))
+        self.assertEqual([item["offset"] for item in slices],
+                         [item["offset"] for item in synthesis["slice_findings"]])
+        for assignment in slices:
+            self.assertLessEqual(assignment["length"], PATCH_SLICE_BYTES)
+            self.assertEqual(hashlib.sha256(delivered_bytes(assignment)).hexdigest(), assignment["slice_sha256"])
+        self.assertEqual(self.report(self.resume()), report)
+        self.assertEqual(len(self.reviewer.assignments), len(slices) + 1)
+
+    def test_slice_boundaries_preserve_all_bytes_at_the_limit(self):
+        temporary = self.root / "patch"
+        for size in (PATCH_SLICE_BYTES - 1, PATCH_SLICE_BYTES, PATCH_SLICE_BYTES + 1):
+            with self.subTest(size=size):
+                temporary.write_bytes(b"x" * size)
+                slices = list(patch_slices(temporary))
+                self.assertEqual([len(data) for _, _, data in slices],
+                                 [size] if size <= PATCH_SLICE_BYTES else [PATCH_SLICE_BYTES, 1])
+        header = b"diff --git a/next b/next\n"
+        for marker in (header, b"@@ -1 +1 @@\n"):
+            with self.subTest(marker=marker):
+                first = b"x" * (PATCH_SLICE_BYTES - 2) + b"\n"
+                temporary.write_bytes(first + marker + b"last\n")
+                self.assertEqual([data for _, _, data in patch_slices(temporary)], [first, marker + b"last\n"])
+
+    def test_initial_and_resumed_handoffs_require_intact_coverage(self):
+        def remove_slice(artifacts, receipt):
+            (artifacts / "slice-000001/receipt.json").unlink()
+
+        def change_patch(artifacts, receipt):
+            patch_file = Path(receipt["patch"])
+            patch_file.write_bytes(b"!" + patch_file.read_bytes()[1:])
+
+        for damage in (remove_slice, change_patch):
+            self.reviewer.after_review = damage
+            state = self.launch() if damage is remove_slice else self.resume()
+            report = self.report(state)
+            self.assertEqual(report["status"], "awaiting_verification")
+            self.assertIn("complete patch delivery", report["reason"])
+
+        self.reviewer.after_review = None
+        for damage in (remove_slice, change_patch):
+            verified = self.report(self.resume())
+            self.assertEqual(verified["status"], "verified")
+            evidence = verified["verification"]["review"]
+            damage(Path(evidence["receipt"]).parent, evidence)
+            self.assertFalse(review_coverage(evidence, verified["integration_sha"]))
+        self.assertEqual(self.report(self.resume())["status"], "verified")
+        self.assertEqual(len(self.reviewer.calls), 5)
+        self.assertEqual(len(self.adapter.dispatches), 3)
+
+    def test_reordered_or_inconsistent_slice_receipts_are_rejected(self):
+        self.use_large_candidate()
+        report = self.report(self.launch())
+        evidence = report["verification"]["review"]
+        directory = Path(evidence["receipt"]).parent
+        receipt = directory / "slice-000001/receipt.json"
+        original = receipt.read_bytes()
+        revision = report["integration_sha"]
+        receipt.write_bytes((directory / "slice-000002/receipt.json").read_bytes())
+        self.assertFalse(review_coverage(evidence, revision))
+        for field, value in (("offset", 1), ("slice_sha256", "0" * 64), ("reason", "This review failed.")):
+            with self.subTest(field=field):
+                write_receipt(receipt, {**json.loads(original), field: value})
+                self.assertFalse(review_coverage(evidence, revision))
+        receipt.write_bytes(original)
+        self.assertTrue(review_coverage(evidence, revision))
+
+    def test_metadata_only_review_trace_cannot_verify_patch_delivery(self):
+        def metadata_only(assignment, answer, events, result):
+            answer.clear()
+            events.insert(1, {"type": "item.completed", "item": {
+                "type": "command_execution", "command": f"ls -l {assignment['patch']}",
+                "exit_code": 0, "aggregated_output": "metadata",
+            }})
+
+        self.reviewer.alter_answer = metadata_only
+        self.assertEqual(self.report(self.launch())["status"], "awaiting_verification")
+
+    def test_blocked_or_timed_out_review_remains_incomplete(self):
+        def block(assignment, answer, events, result):
+            answer.update(verdict="blocked", blockers=["Could not assess compatibility."])
+
+        def deadlined(assignment, answer, events, result):
+            result.update(timed_out=True, exit_code=None)
+
+        self.reviewer.alter_answer = block
+        blocked = self.report(self.launch())
+        self.assertEqual(blocked["status"], "awaiting_verification")
+        self.assertIn("blocked", blocked["reason"])
+        self.reviewer.alter_answer = deadlined
+        expired = self.report(self.resume())
+        self.assertEqual(expired["status"], "awaiting_verification")
+        self.assertIn("runtime expired", expired["reason"])
+
+    def test_assignment_over_budget_stays_incomplete_without_a_review_turn(self):
+        with patch("afk_handback.REVIEW_ASSIGNMENT_BYTES", 512):
+            report = self.report(self.launch())
+        self.assertEqual(report["status"], "awaiting_verification")
+        self.assertIn("byte budget", report["reason"])
+        self.assertEqual(self.reviewer.assignments, [])
+
+    def test_deadline_bounds_git_patch_generation(self):
+        path = self.root / "review.patch"
+        deadline = time.monotonic() + 5
+        with patch("afk.subprocess.run", side_effect=subprocess.TimeoutExpired("git diff", 1)) as run:
+            with self.assertRaisesRegex(afk.PreflightError, "runtime expired while generating"):
+                afk.write_git_patch(self.checkout, path, self.base, self.base, "--", deadline=deadline)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 5)
+        self.assertFalse(path.exists())
+
+    def test_synthesis_must_pass_in_its_own_fresh_thread(self):
+        self.use_large_candidate()
+
+        def reuse_thread(assignment, answer, events, result):
+            if "slice_findings" in assignment:
+                events[0]["thread_id"] = "independent-review-1"
+
+        self.reviewer.alter_answer = reuse_thread
+        report = self.report(self.launch())
+        self.assertEqual(report["status"], "awaiting_verification")
+        self.assertIn("fresh thread", report["reason"])
 
     def test_github_standalone_handback_links_issue_once_and_restores_missing_markdown(self):
         issues = self.github_backlog()
@@ -213,6 +404,11 @@ class HandbackTests(unittest.TestCase):
         self.assertTrue(result["verification"]["passed"])
         self.assertEqual(result["verification"]["checks"]["revision"], c["accepted_commit"])
         self.assertEqual(result["resume_command"][2], "resume")
+        assignment, = self.reviewer.assignments
+        self.assertEqual([ticket["id"] for ticket in assignment["accepted_tickets"]], ["c"])
+        self.assertEqual(assignment["unfinished_tickets"], ["a", "b"])
+        self.assertIn(b"independent.md", delivered_bytes(assignment))
+        self.assertNotIn(b"feature.txt", delivered_bytes(assignment))
 
     def test_configured_ci_requires_an_exact_green_receipt(self):
         path = self.root / "ci.json"
