@@ -1,16 +1,18 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_afk_coordinator import REPO_CHECK, ScriptedAdapter
 
 import afk
 import afk_coordinator as coordinator
 from afk_github_snapshot import publish
-from afk_handback import write_handback
+from afk_handback import CodexReviewer, write_handback
 from afk_recovery import resume
 from afk_worker import local_git, write_receipt
 
@@ -137,6 +139,22 @@ class HandbackTests(unittest.TestCase):
         self.assertEqual(self.reviewer.calls, [(tip, tip)])
         self.assertEqual(len(self.adapter.dispatches), 3)
         self.assertEqual(local_git(self.checkout, "rev-parse", "refs/heads/main"), self.base)
+
+    def test_review_receipt_records_exact_integrated_git_patch(self):
+        with patch("afk_worker.shutil.which", return_value="/usr/bin/codex"):
+            self.reviewer = CodexReviewer()
+        with patch.object(self.reviewer, "prove_read_only"), patch(
+            "afk_handback.run_process", return_value={"exit_code": 1, "timed_out": False},
+        ):
+            report = self.report(self.launch())
+        evidence = report["verification"]["review"]
+        expected = subprocess.check_output([
+            "git", "-C", evidence["worktree"], "diff", "--no-ext-diff", "--no-textconv", "--binary",
+            self.base, report["integration_sha"], "--",
+        ])
+        self.assertEqual(Path(evidence["patch"]).read_bytes(), expected)
+        self.assertEqual(evidence["patch_size"], len(expected))
+        self.assertEqual(evidence["patch_sha256"], hashlib.sha256(expected).hexdigest())
 
     def test_github_standalone_handback_links_issue_once_and_restores_missing_markdown(self):
         issues = self.github_backlog()

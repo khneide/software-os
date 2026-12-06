@@ -14,7 +14,7 @@ def sandbox(arguments, worktree):
         Path(command[4]).write_bytes(b"scoped")
         return 0
     if command[:2] == ["/bin/sh", "-c"] and command[3:4] == ["review-sandbox-probe"]:
-        assert Path(command[4]).stat().st_size
+        assert Path(command[4]).is_file()
         return 0
     return subprocess.run(command, cwd=worktree).returncode
 

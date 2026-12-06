@@ -1,5 +1,9 @@
+from contextlib import contextmanager
+import hashlib
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -10,6 +14,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/software-os/scripts"))
+import afk
 from afk_worker import CodexAdapter, PROCESS_GUARD, SCRATCH, WorkerError, create_worktree, local_git, run_process
 
 
@@ -42,7 +47,8 @@ class WorkerTests(unittest.TestCase):
         with patch("afk_worker.shutil.which", return_value="/usr/bin/codex"):
             self.adapter = CodexAdapter()
 
-    def execute(self, event_output=None, *, answer='{"outcome":"completed","reason":"Added a binary file."}'):
+    def execute(self, event_output=None, *, answer='{"outcome":"completed","reason":"Added a binary file."}',
+                edits="Path('new.bin').write_bytes(b'\\0\\xff')"):
         events = [{"type": "thread.started", "thread_id": "test-thread"}]
         if event_output is not None:
             events.append({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 1,
@@ -51,7 +57,7 @@ class WorkerTests(unittest.TestCase):
         python = (
             "from pathlib import Path\n"
             "import sys\n"
-            "Path('new.bin').write_bytes(b'\\0\\xff')\n"
+            f"{edits}\n"
             f"Path('{SCRATCH}/private.log').write_text('scratch')\n"
             f"print({chr(10).join(json.dumps(event) for event in events)!r})\n"
         )
@@ -63,7 +69,11 @@ class WorkerTests(unittest.TestCase):
             return self.adapter.run_ticket(self.definition, "selected", 1, self.base, time.monotonic() + 15)
 
     def test_records_scoped_assignment_and_captures_binary_candidate_without_updating_refs(self):
-        receipt = self.execute()
+        receipt = self.execute(edits=(
+            "Path('new.bin').write_bytes(b'\\0\\xff')\n"
+            "Path('project.txt').write_bytes(b'changed UTF-8 \\xc3\\xa9')\n"
+            "Path('legacy.txt').write_bytes(b'legacy \\xff\\n')"
+        ))
         self.assertEqual(receipt["status"], "candidate")
         self.assertEqual(receipt["thread_id"], "test-thread")
         self.assertEqual(receipt["exit_code"], 0)
@@ -72,12 +82,93 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("Selected assignment", prompt)
         self.assertIn("Public requirements", prompt)
         self.assertNotIn("Private unrelated ticket", prompt)
-        candidate = Path(receipt["candidate_patch"]).read_text(encoding="utf-8")
-        self.assertIn("GIT binary patch", candidate)
-        self.assertNotIn("private.log", candidate)
+        candidate = Path(receipt["candidate_patch"]).read_bytes()
+        expected = subprocess.check_output([
+            "git", "-C", receipt["worktree"], "diff", "--cached", "--binary", "--full-index",
+            "--no-ext-diff", "--no-textconv",
+        ])
+        self.assertEqual(candidate, expected)
+        self.assertEqual(receipt["candidate_patch_size"], len(expected))
+        self.assertEqual(receipt["candidate_patch_sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertIn(b"GIT binary patch", candidate)
+        self.assertIn(b"+changed UTF-8 \xc3\xa9\n\\ No newline at end of file\n", candidate)
+        self.assertIn(b"+legacy \xff\n", candidate)
+        self.assertNotIn(b"private.log", candidate)
         self.assertEqual(local_git(self.checkout, "for-each-ref", "--format=%(refname)"), "refs/heads/main")
         self.assertEqual(local_git(self.checkout, "rev-parse", "HEAD"), self.base)
         self.assertFalse((self.checkout / "new.bin").exists())
+
+    def test_empty_candidate_does_not_publish_a_patch(self):
+        receipt = self.execute(edits="")
+        self.assertEqual(receipt["status"], "failed")
+        self.assertIn("no candidate changes", receipt["reason"])
+        self.assertNotIn("candidate_tree", receipt)
+        self.assertFalse((Path(receipt["artifacts"]) / "candidate.patch").exists())
+
+    def test_large_binary_candidate_uses_file_backed_git_output_and_bounded_hash_reads(self):
+        real_run = subprocess.run
+        real_temporary_file = afk.NamedTemporaryFile
+        hash_reads = []
+        diff_outputs = []
+
+        @contextmanager
+        def track_patch_file(*args, **kwargs):
+            with real_temporary_file(*args, **kwargs) as output, patch.object(output, "read", wraps=output.read) as read:
+                yield output
+                hash_reads.extend(call.args[0] for call in read.call_args_list)
+
+        def inspect_git(argv, **kwargs):
+            if "diff" in argv and "--binary" in argv:
+                output = kwargs["stdout"]
+                self.assertTrue(stat.S_ISREG(os.fstat(output.fileno()).st_mode))
+                diff_outputs.append(Path(output.name))
+                self.assertIn("core.fsmonitor=false", argv)
+                self.assertIn("core.hooksPath=/dev/null", argv)
+                self.assertIn("core.attributesFile=/dev/null", argv)
+                self.assertIn("submodule.recurse=false", argv)
+                self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
+                self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
+                self.assertEqual(kwargs["env"]["GIT_NO_LAZY_FETCH"], "1")
+            return real_run(argv, **kwargs)
+
+        with patch("afk.NamedTemporaryFile", side_effect=track_patch_file), patch(
+            "afk.subprocess.run", side_effect=inspect_git,
+        ):
+            receipt = self.execute(edits="import os\nPath('large.bin').write_bytes(b'\\0' + os.urandom(1024 * 1024))")
+        self.assertEqual(receipt["status"], "candidate")
+        self.assertGreater(receipt["candidate_patch_size"], 1024 * 1024)
+        self.assertGreater(len(hash_reads), 1)
+        self.assertTrue(all(0 < size <= 64 * 1024 for size in hash_reads))
+        staged, = diff_outputs
+        path = Path(receipt["candidate_patch"])
+        self.assertEqual(staged.parent, path.parent)
+        self.assertNotEqual(staged, path)
+        self.assertFalse(staged.exists())
+        self.assertEqual(path.stat().st_size, receipt["candidate_patch_size"])
+
+    def test_git_diff_failure_cleans_partial_output_and_bounds_diagnostic(self):
+        real_run = subprocess.run
+        partial_paths = []
+
+        def fail_diff(argv, **kwargs):
+            if "diff" not in argv or "--binary" not in argv:
+                return real_run(argv, **kwargs)
+            output = kwargs["stdout"]
+            partial_paths.append(Path(output.name))
+            output.write(b"partial patch\n")
+            kwargs["stderr"].write(b"Git fixture failure\n" + b"x" * (16 * 1024))
+            return subprocess.CompletedProcess(argv, 1)
+
+        with patch("afk.subprocess.run", side_effect=fail_diff):
+            receipt = self.execute()
+        self.assertEqual(receipt["status"], "blocked")
+        self.assertTrue(receipt["reason"].startswith("Git fixture failure\n"))
+        self.assertLessEqual(len(receipt["reason"]), 4 * 1024)
+        self.assertNotIn("candidate_tree", receipt)
+        self.assertNotIn("candidate_patch", receipt)
+        self.assertFalse((Path(receipt["artifacts"]) / "candidate.patch").exists())
+        partial, = partial_paths
+        self.assertFalse(partial.exists())
 
     def test_versioned_worker_gets_approved_spec_sections_and_retained_tdd(self):
         self.definition.update(schema_version=2, run_dir=str(self.root / "run"))

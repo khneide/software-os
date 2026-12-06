@@ -1,6 +1,5 @@
 """Verify the integrated revision and report the evidence for an approved run."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,9 @@ import stat
 import sys
 from tempfile import NamedTemporaryFile
 
-from afk import GITHUB_TICKET_MARKER, PreflightError, offline_environment, require_fields, unique_fields
+from afk import (
+    GITHUB_TICKET_MARKER, PreflightError, offline_environment, require_fields, unique_fields, write_git_patch,
+)
 from afk_coordinator import CoordinationError, direct_ref_tip
 from afk_worker import (
     PROFILE,
@@ -46,7 +47,7 @@ class CodexReviewer(CodexAdapter):
         sentinel = scratch / "review-sentinel"
         sentinel.write_bytes(b"unchanged\n")
         command = [
-            "/bin/sh", "-c", 'test -s "$1" || exit 1; if (: >> "$2"); then exit 2; fi',
+            "/bin/sh", "-c", 'test -f "$1" && test -r "$1" || exit 1; if (: >> "$2"); then exit 2; fi',
             "review-sandbox-probe", str(patch), str(sentinel),
         ]
         argv = self.sandbox_argv(worktree, command)
@@ -67,18 +68,12 @@ class CodexReviewer(CodexAdapter):
         scratch.mkdir(mode=0o700)
         assignment = artifacts / "assignment.txt"
         patch = artifacts / "integration.patch"
-        patch.write_text(
-            local_git(
-                worktree, "diff", "--no-ext-diff", "--no-textconv", "--binary",
-                definition["base_sha"], revision, "--",
-            ) + "\n",
-            encoding="utf-8", errors="surrogateescape",
-        )
-        patch_sha = hashlib.sha256(patch.read_bytes()).hexdigest()
+        patch_size, patch_sha = write_git_patch(worktree, patch, definition["base_sha"], revision, "--")
         review_input = {
             "base_sha": definition["base_sha"],
             "revision": revision,
             "patch": str(patch),
+            "patch_size": patch_size,
             "patch_sha256": patch_sha,
             "spec": definition["spec"],
             "project_checks": state["final_verification"][-1]["checks"],
@@ -127,7 +122,7 @@ class CodexReviewer(CodexAdapter):
         )
         review = {
             "revision": revision, "argv": argv, "assignment": str(assignment), "patch": str(patch),
-            "patch_sha256": patch_sha, "trace": str(trace), "stderr": str(errors),
+            "patch_size": patch_size, "patch_sha256": patch_sha, "trace": str(trace), "stderr": str(errors),
             "sandbox": str(artifacts / "sandbox.json"), "passed": False, **result,
         }
         try:

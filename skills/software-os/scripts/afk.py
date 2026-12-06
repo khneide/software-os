@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import NamedTemporaryFile, TemporaryFile
 
 
 PLAN_FIELDS = {
@@ -31,6 +32,8 @@ UPSTREAM_FIELD = re.compile(
 UPSTREAM_REFERENCE = re.compile(r"#?([0-9]+)(?:\.|:[ \t]*(\S.*))?")
 CHECKBOX = re.compile(r"[-+*][ \t]+\[[ xX]\][ \t]+\S.*")
 GITHUB_TICKET_MARKER = "<!-- software-os github-ticket v1 -->"
+PATCH_HASH_BLOCK_SIZE = 64 * 1024
+GIT_DIAGNOSTIC_LIMIT = 4 * 1024
 
 
 class PreflightError(Exception):
@@ -71,21 +74,54 @@ def require_string(value, description):
     return value
 
 
-def git(checkout, *arguments, isolated=False):
+def git_invocation(checkout, arguments, *, isolated):
     # Resolve the approved checkout independently of caller-supplied Git overrides.
     environment = {key: value for key, value in offline_environment().items() if not key.startswith("GIT_")}
     environment["GIT_NO_LAZY_FETCH"] = "1"
+    argv = ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", checkout]
     if isolated:
         environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-    result = subprocess.run(
-        ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false",
-         "-C", checkout, *arguments],
-        env=environment, capture_output=True,
-    )
+        argv.extend([
+            "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null",
+            "-c", "submodule.recurse=false",
+        ])
+    return [*argv, *arguments], environment
+
+
+def git(checkout, *arguments, isolated=False):
+    argv, environment = git_invocation(checkout, arguments, isolated=isolated)
+    result = subprocess.run(argv, env=environment, capture_output=True)
     if result.returncode:
         detail = os.fsdecode(result.stderr).strip()
         raise PreflightError(detail or f"Git could not resolve {' '.join(arguments)}.")
     return os.fsdecode(result.stdout).removesuffix("\n")
+
+
+def write_git_patch(checkout, path, *diff_arguments, skip_empty=False):
+    """Publish the raw output of an isolated Git diff and return its byte count and SHA-256."""
+    argv, environment = git_invocation(
+        checkout, ("diff", "--no-ext-diff", "--no-textconv", "--binary", *diff_arguments), isolated=True,
+    )
+    with NamedTemporaryFile(mode="w+b", dir=path.parent, delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            with TemporaryFile(mode="w+b", dir=path.parent) as errors:
+                result = subprocess.run(argv, env=environment, stdout=output, stderr=errors)
+                if result.returncode:
+                    errors.seek(0)
+                    detail = os.fsdecode(errors.read(GIT_DIAGNOSTIC_LIMIT)).strip()
+                    raise PreflightError(detail or f"Git could not create the patch (exit {result.returncode}).")
+            size = os.fstat(output.fileno()).st_size
+            digest = hashlib.sha256()
+            if size or not skip_empty:
+                output.seek(0)
+                for block in iter(lambda: output.read(PATCH_HASH_BLOCK_SIZE), b""):
+                    digest.update(block)
+                os.fsync(output.fileno())
+                os.replace(temporary, path)
+            return size, digest.hexdigest()
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def absolute_path(value, description):

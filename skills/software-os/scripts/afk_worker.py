@@ -14,7 +14,7 @@ import time
 
 from afk import (
     COMMIT_ID, HEADING, PreflightError, definition_digest, git, offline_environment,
-    require_base, require_fields, unique_fields,
+    require_base, require_fields, unique_fields, write_git_patch,
 )
 
 
@@ -103,10 +103,7 @@ def read_worker_decision(path):
 
 
 def local_git(checkout, *arguments):
-    return git(
-        checkout, "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null",
-        "-c", "submodule.recurse=false", *arguments, isolated=True,
-    )
+    return git(checkout, *arguments, isolated=True)
 
 
 def create_worktree(checkout, worktree, base):
@@ -452,14 +449,14 @@ class CodexAdapter:
         if local_git(attempt.worktree, "rev-parse", "HEAD") != attempt.base:
             raise WorkerError("Worker checkout revision changed before candidate capture.")
         local_git(attempt.worktree, "add", "--all", "--", ".", f":(exclude){SCRATCH}")
-        candidate = local_git(
-            attempt.worktree, "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv",
+        path = attempt.artifacts / "candidate.patch"
+        size, digest = write_git_patch(
+            attempt.worktree, path, "--cached", "--full-index", skip_empty=True,
         )
-        if not candidate:
+        if not size:
             receipt.update(status="failed", reason="The worker produced no candidate changes.")
             return
-        path = attempt.artifacts / "candidate.patch"
-        path.write_bytes(os.fsencode(candidate) + b"\n")
         receipt.update(
-            status="candidate", candidate_patch=str(path), candidate_tree=local_git(attempt.worktree, "write-tree"),
+            status="candidate", candidate_patch=str(path), candidate_patch_size=size,
+            candidate_patch_sha256=digest, candidate_tree=local_git(attempt.worktree, "write-tree"),
         )
