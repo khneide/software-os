@@ -2,7 +2,7 @@
 
 Software OS is a portable skill for interactive development in existing repositories. It guides project onboarding, small changes, features, bug fixes, refactors, and discovery. It also reviews proposed tests against public behavior and existing tests. A compatible agent loads the entry instructions and bundled references, then uses its own tools to inspect the repository, make changes, and run the project's checks. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
-Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](SOFTWARE-OS.md#milestone-3-result)
+Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](docs/v1-release-evaluation.md)
 
 ## Install for Codex in one repository
 
@@ -47,6 +47,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 ## Project status
 
-Milestone 3 delivered interactive workflows and exercised them in local pilots. Milestone 4 will evaluate v1 against the release criteria, replay a historical bug against the upstream regression test, and resume work from a handoff in a fresh session. [Design, roadmap, and pilot results](SOFTWARE-OS.md)
+Milestone 4 verified the v1 acceptance criteria in Codex. The pilots replayed a historical humanize bug against its upstream regression, completed a p-limit refactor, and recovered an interrupted p-limit feature in a fresh session. The next release in the roadmap covers interactive greenfield bootstrap. [Evaluation and evidence](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 
 Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment behavior. [Skill instructions](skills/software-os/SKILL.md) · [Enrollment regression tests](tests/test_enrollment.py)

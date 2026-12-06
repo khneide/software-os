@@ -2,7 +2,7 @@
 ## Product vision, architecture and implementation handoff
 
 **Date:** December 5, 2026  
-**Status:** Milestones 1 through 3 implemented and exercised in two pilot repositories. Release evaluation is next.
+**Status:** Milestones 1 through 4 completed. The v1 evaluation passed in Codex across two pilot repositories.
 **Audience:** People and coding agents maintaining the shared skill and its harness integrations
 
 ## 1. Mandate for the receiving agent
@@ -467,8 +467,12 @@ A fresh read-only `$software-os` onboarding request in p-limit read the installe
 | Refactor in p-limit | Consolidated the queue-start checks in `index.js`. `npm test` passed with 30 AVA tests before and after. `node the private evaluation records` separately verified FIFO starts, microtask timing, counters, and a concurrency increase to `Infinity` on both versions. Handoff (temporary) (private evaluation record) | Patch ready for local review. |
 | Discovery | An ambiguous p-limit request produced a focused question about documentation versus API scope. A separate new-idea prompt identified what to verify about how volunteers track equipment due dates. `git diff --exit-code HEAD --` passed and the Git state matched before and after both sessions. Handoff (temporary) (private evaluation record) | Confirm the p-limit scope or validate the new idea's due-date assumption before implementation. |
 
-The package passed skill validation and all nine enrollment tests. Pilot patches and handoffs are local to their disposable checkouts. Milestone 4 will compare the release against section 17, replay a historical humanize issue against its upstream regression test, and verify that work can resume from a handoff in a fresh session.
+The package passed skill validation and all nine enrollment tests. Pilot patches and handoffs are local to their disposable checkouts.
+
+### Milestone 4 result
+
+The ten v1 acceptance criteria passed for Codex CLI `0.174.0`. The historical humanize regression failed on its upstream parent and passed on the pilot fix. p-limit passed its project checks before and after the refactor. A small feature stopped at an intentional failing check and a different session reproduced the failure, implemented the feature, and passed the final checks using the checkout and handoff. Separate pilots verified discovery through a local change and the full enrollment, refresh, removal, and uninstall sequence. [Evaluation cases, results, and criterion-by-criterion evidence](docs/v1-release-evaluation.md)
 
 ## 19. Provenance and limitations
 
-The original handoff came from a design discussion in ChatGPT. The release sequence, interactive defaults and repository enrollment requirement incorporate the owner’s subsequent decisions. The pilots verified installation, test-review guidance, enrollment, interactive routing, and project-specific verification in Codex. Other coding agents and recovery from an interrupted task are still unverified.
+The original handoff came from a design discussion in ChatGPT. The release sequence, interactive defaults and repository enrollment requirement incorporate the owner’s subsequent decisions. The pilots verified installation, test-review guidance, enrollment, interactive routing, project-specific verification, and recovery from an interrupted feature in Codex. Other coding agents remain unverified.
