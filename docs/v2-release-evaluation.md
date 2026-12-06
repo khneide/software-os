@@ -49,3 +49,9 @@ A disposable Buildbot `4.3.0` controller polled the local bare Git repository. E
 | `project-checks` #2 | `5e186a851f706839545d2c0ab3461c57b2fa7484` | Passed all four tests with process exit `0`. `git diff --exit-code a14e702 5e186a8` confirmed the restored tree matches the working pilot. Job record (private evaluation record) |
 
 The live controller was stopped after the two runs. The project code, raw traces, and job records are local to the disposable pilot. Buildbot configuration (private evaluation record) · Process exits (private evaluation record)
+
+### Fresh v1 backlog handoff
+
+Native session `evaluation session 3` started in a separate, clean clone of `a14e702e9d8aa403049bd257f1fa803a74dba85c` with the same installed skill and the single prompt `$software-os Implement the due-soon item at docs/backlog.md#1-list-loans-due-soon.` The trace shows the session reading the backlog, v1 feature workflow, and bundled TDD references. The four baseline tests passed. The new CLI check failed because `due-soon` was missing, then passed with the feature. Two tests cover the inclusive window and invalid lengths. The session updated the instructions and marked the backlog item complete. Prompt (private evaluation record) · Native trace (private evaluation record) · Feature patch (private evaluation record)
+
+The validated feature was committed locally as `90b4238c237b971315934c2086d94df4eee89f14`. Running `sh ./ci/check.sh` in a clean clone passed all six tests. Independent CLI invocations persisted four loans and returned only `2026-12-05` and `2026-12-07` in the two-day due-soon window. A zero-day window returned only `2026-12-05` and a negative window was rejected. The overdue report still returned only `2026-12-04`. Clean checkout checks (private evaluation record) · Independent CLI results (private evaluation record)
