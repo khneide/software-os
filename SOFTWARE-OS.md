@@ -376,7 +376,7 @@ For every gap, record supporting sources and exact upstream paths, current capab
 | v2 | Interactive greenfield bootstrap. Take an idea through product definition, architecture and stack decisions, project creation and delivery setup. | Produce a working repository with a verified pipeline and an initial backlog that feeds the v1 workflows. |
 | v3 | AFK implementation following explicit approval of scope and authority. Evaluate implement-spec, Sandcastle, native Codex and existing CI against the required execution and recovery guarantees. | Resume interrupted work, honor ticket dependencies, verify the integrated changes, and return evidence for completed work and reasons for blockers. |
 
-The V3 preparation defines a reproducible AFK pilot and a commit sequence for the Codex integration. [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
+V3 passed the installed Codex pilot for approved execution in one local checkout. The coordinator serializes integration, reconciles a landed ticket after interruption, and records independent checks and review against the integrated revision. [V3 release evaluation](docs/v3-release-evaluation.md) · [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
 
 For v1, use the project's authoritative docs and tracker, with local Markdown as the fallback. Routine work can proceed within the request. Return consequential product or architecture choices to the owner. The default handback is verified local changes, with commits following project convention.
 

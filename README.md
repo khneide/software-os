@@ -1,6 +1,6 @@
 # Software OS
 
-Software OS is a portable skill for interactive software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. A compatible agent loads the entry instructions and bundled references, then uses its own tools to inspect the repository, make changes, and run the project's checks. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. Codex can prepare, run, and recover explicitly approved unattended implementation in one local Git checkout. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
 Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](docs/v1-release-evaluation.md)
 
@@ -36,6 +36,7 @@ Open a fresh Codex session in the target repository and start a request with `$s
 | Onboard a repository | `$software-os Onboard this repository and establish a baseline from the project's own checks.` |
 | Fix a bug | `$software-os Fix the formatter error on an empty input. Reproduce it with a focused test and run the relevant project checks.` |
 | Review a proposed test | `$software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?` |
+| Prepare unattended implementation | `$software-os Prepare an unattended run for the approved project scope. Show me the exact run definition and digest before launch.` |
 
 For an idea without a repository, open a session from a checkout where the skill is already installed. Name the new project's intended directory separately when it is known. Once the new checkout exists, you can install the skill there and use a backlog reference to continue in a fresh session. [New-project discovery](skills/software-os/references/discovery.md#new-project-discovery) · [Bootstrap](skills/software-os/references/bootstrap.md)
 
@@ -53,6 +54,6 @@ If someone has edited the managed section, the helper stops for owner review. Af
 
 V2 passed its release evaluation in Codex. An equipment-loan pilot went from an idea to a working Git checkout, with a Buildbot run that caught a deliberate regression and a passing run after the fix. A fresh Codex session then picked up the project's first backlog item using the v1 feature workflow. [V2 evaluation](docs/v2-release-evaluation.md#release-result) · [V1 evaluation](docs/v1-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 
-V3 preparation covers approved unattended implementation, including the pilot for dependency ordering, interrupted runs, and verified handback. [V3 pilot protocol](docs/v3-pilot-protocol.md) · [V3 implementation plan](docs/v3-implementation-plan.md)
+V3 passed its installed release evaluation with Codex CLI `0.174.0` on macOS. The pilot verified approved dependency scheduling, recovery after an interrupted integration, partial handback, and rejection of missing or stale approval. Use the AFK reference to prepare, launch, resume, and inspect a run. [V3 release evaluation](docs/v3-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
 
-Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment behavior. [Skill instructions](skills/software-os/SKILL.md) · [Enrollment regression tests](tests/test_enrollment.py)
+Run `python3 -m unittest discover -s tests` from the Software OS checkout to check enrollment and AFK behavior. [Skill instructions](skills/software-os/SKILL.md)
