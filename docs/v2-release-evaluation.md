@@ -26,3 +26,26 @@ The first backlog item should let the coordinator list loans due between a suppl
 | V1 compatibility | Run `python3 -m unittest discover -s tests` in the Software OS checkout. In an independent established Git checkout, explicitly ask Software OS to onboard from the project's own commands and verify that the v1 route and project checks are used. The fresh backlog session supplies a second v1 routing case through the feature workflow. |
 
 Record the Software OS commit and installed skill tree, bundled TDD pin, Git and Codex versions, project tool versions, exact prompts and material decisions, project commits, CI destination and job evidence, commands and outcomes, and any unmet criteria. Keep project-specific working files and logs in the disposable workspace. Summarize the evidence and outcome here after running the evaluation.
+
+## Greenfield pilot results
+
+The launcher installed Software OS at `f54f0ef2e294af7417d34ec481137b0a0c25cad7`, skill tree `04cb5e8f5311f2b752d78164c7b9cf82b87a6f93`, with the bundled TDD references pinned at `f72828b1963140a33111a18bb3c4c64ebac305bc`. The pilot used Codex CLI `0.174.0` and Git `2.54.0` (Apple Git-157). The application and CI checks used Python `3.9.6` with SQLite `3.54.0`. The bootstrap also ran the test suite with Python `3.13.13`. Version record (private evaluation record)
+
+### Discovery and authority
+
+The three turns shared native session `evaluation session 1`. The exploratory turn loaded discovery and asked the coordinator to describe a real loan. The next turn loaded the technical-setup guidance, wrote the brief in the conversation, and proposed a Python CLI with SQLite for one offline coordinator. It discussed a browser interface as an alternative if terminal use were a barrier. The target was empty before the session and after both turns. The third turn authorized the Python CLI, target, local Git publication, and local Buildbot setup. Codex verified the destinations, read the v1 feature and TDD guidance, and created the project. Exploration prompt (private evaluation record) · Exploration trace (private evaluation record) · Scope prompt (private evaluation record) · Proposal (private evaluation record) · Bootstrap prompt (private evaluation record) · Bootstrap trace (private evaluation record)
+
+### Working repository and clean checkout
+
+The native session committed the first slice as `a14e702e9d8aa403049bd257f1fa803a74dba85c` in the equipment checkout and pushed it to the authorized local bare repository. The project includes its brief, decisions, test command, CI wrapper, and due-soon backlog item. An independent clean clone verified the documented prerequisites and passed four CLI tests with both `python3 -m unittest discover -s tests -v` and `sh ./ci/check.sh`. Independent CLI invocations recorded all four fixture loans, then reported only `2026-12-04  Past loan` as overdue on `2026-12-05`. The worktree was clean after validation. Project README (private evaluation record) · Backlog (private evaluation record) · Clean checkout log (private evaluation record)
+
+### CI failure and recovery
+
+A disposable Buildbot `4.3.0` controller polled the local bare Git repository. Each push triggered a clobber checkout in its worker and the tracked command `sh ./ci/check.sh`. The evaluator changed only the overdue predicate from `<` to `<=` on a disposable checkout, then reverted it to restore the exact working tree at `a14e702`. The CI wrapper and tests were identical for both jobs. Checkout receipts matched their triggering revisions.
+
+| Build | Worker revision | Result |
+| --- | --- | --- |
+| `project-checks` #1 | `a499a50ad51d7842ce1198d6411e2a0e3dd3d3a5` | Failed with process exit `1`. Two boundary assertions caught a loan due on the report date in the overdue output. Job record (private evaluation record) |
+| `project-checks` #2 | `5e186a851f706839545d2c0ab3461c57b2fa7484` | Passed all four tests with process exit `0`. `git diff --exit-code a14e702 5e186a8` confirmed the restored tree matches the working pilot. Job record (private evaluation record) |
+
+The live controller was stopped after the two runs. The project code, raw traces, and job records are local to the disposable pilot. Buildbot configuration (private evaluation record) · Process exits (private evaluation record)
