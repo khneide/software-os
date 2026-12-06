@@ -1,6 +1,6 @@
 # GitHub connections evaluation
 
-Use this runbook for Slice 5 acceptance from a fresh copied Software OS install. The offline fixtures cover credential selection and isolation. The live matrix is pending. [Slice 5 acceptance](github-afk-implementation-plan.md#slice-5-handoff) · [Slice 4 live baseline](github-afk-slice-4-evaluation.md#live-results)
+The copied-install fixtures passed both onboarding routes and the multi-repository matrix. Live CLI checks passed in one authorized private repository. Live private token checks are pending. [Slice 5 acceptance](github-afk-implementation-plan.md#slice-5-handoff) · [Slice 4 live baseline](github-afk-slice-4-evaluation.md#live-results) · [Live results](#live-results)
 
 ## Offline evidence
 
@@ -19,6 +19,19 @@ python3 scripts/evaluate_sop.py check
 | Credential and AFK boundaries | Distinct fake secrets exercise terminal output, logs, user-local preferences, saved inputs and offline artifacts. The approved equipment snapshot runs through interruption and recovery with no GitHub calls or token variables in workers and review. Local Markdown recovery also runs without `gh`. [Copied AFK workflow tests](../tests/test_afk_github_workflow.py) |
 
 The full unit suite passed all 147 tests, including 25 focused connection, copied import, and copied publication tests. The offline SOP check returned the expected dependency graph, and `git diff --check` passed. The fake GitHub CLI and fake OS credential store provide controlled request and token evidence. Browser consent, the real OS credential store, and GitHub-enforced permissions require the live checks below.
+
+## Copied-install onboarding replay
+
+Two native Codex sessions started with fresh copied Software OS installs and disabled tool network access. Each offered both setup routes before tracker access and resumed the original equipment issue #57 (fixture ID `9057`) after the simulated setup. A separate invocation of the installed `afk.py prepare` reproduced each approval digest. Both sessions kept fixture token values out of retained files and stopped at approval.
+
+| Route | Turns | Tracker reads using the selected connection | Approval SHA-256 |
+| --- | ---: | ---: | --- |
+| Simulated CLI browser consent, `cli:equipment-reader` | 2 | 9 | `5d044145340f3042a85594078e822d74f11b28f4fc4e0124c42840d786591e92` |
+| Private terminal entry with a fixture token, `token:equipment-local` | 3 | 9 | `cc8fe01d0e05d7b6be7b3535d67eff0da2f816285c58fdff96ed9bf96d9eb49e` |
+
+The development archive retains the evaluation records.
+
+The copied install from `c7a39e35c1aa8b32764c103c19e6e0abd7ff7205` also replayed the archived Slice 4 bug, refactor, and equipment captures. The replay used the saved tracker responses and made zero live requests. All eight snapshot files were byte-identical to their approved copies. Source metadata, snapshot paths, and the feature graph matched. The tracker request sequence matched all 42 archived GETs, with 8 each for the bug and refactor and 26 for the feature. The sanitized receipt is the private evaluation records. [Slice 4 live baseline](github-afk-slice-4-evaluation.md#live-results)
 
 ## Live setup and onboarding
 
@@ -51,3 +64,17 @@ env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKE
 For request evidence, record timestamps, method, endpoint, and the verified login and connection reference. A local GitHub CLI audit shim can check `GET user` privately with the same operation environment before a repository call and record only the resulting login. For `--paginate`, retain the endpoint and page evidence with the same per-command credential. Keep the test tracker read-only during the import evidence window and compare canonical before and after records for the selected issues, comments and relationships. [Read-only baseline procedure](github-afk-slice-4-evaluation.md)
 
 Keep token values and browser device codes out of terminal transcripts, request logs, and receipts. Retain the copied install hash, issue IDs and URLs, approved publication inputs, resulting authors and edges, active login comparison, canonical tracker diffs, and both offline gate results. Use the fake-token suites for explicit leak checks.
+
+## Live results
+
+The developer authorized live operations in one new private repository, test repository A. The two-repository and two-author success cases have offline fixture coverage. Live verification of those cases requires authorization for a second disposable repository and access for both accounts.
+
+| Check | Observed result |
+| --- | --- |
+| CLI login and identity | After browser consent, Software OS verified the CLI connection for test account A and issue read access, then remembered that connection for the test repository. The active CLI login was test account A before and after the checks. |
+| Approved spec and ticket publication | test account A authored spec #1 and tickets #2, #3, and #4. All four carried the mapped `enhancement` label. The tickets were native sub-issues of #1, and #3 was blocked by #2. |
+| Read-only import and preference reuse | Two copied installs with different checkout origins imported the same source using the remembered connection. Each made 26 tracker GET requests. Both wrote byte-identical snapshots, preserved the acceptance criteria and dependency order from the Slice 4 equipment baseline, and yielded an empty tracker diff. |
+| Denied access | The explicit the CLI connection for test account B selection verified that login and reported denied read access to the test repository. The import stopped. |
+| Private token | Live private terminal entry, read-only import, and denied publication are pending. |
+
+Both live copied skill trees had SHA-256 `910d6197d5806563203d9e357668d95770d7fb3b20b03e959de7f0abc81412f4`. The shared snapshot directory was `605b71da40188506ae77e8cf242afff828d079235c8fdd81b58fcf6bd84c4492`. The sanitized CLI receipt is the private evaluation records on the evaluation host.
