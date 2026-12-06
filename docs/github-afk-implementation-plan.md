@@ -1,0 +1,84 @@
+# GitHub issues as input to local AFK runs
+
+**Approved for implementation.** Give the local AFK runner either one GitHub issue describing a bounded code change or a feature spec with selected child tickets. The developer reviews the scope and approves the run. The result is a local integration branch, a verified commit, and a handback linked to the original issues.
+
+Matt’s `to-spec` and `to-tickets` already publish to the configured GitHub tracker. The missing piece is the handoff from those issues to Software OS, whose AFK runner accepts checkout-relative Markdown files. Keep the upstream skills as the authors and use the existing local runner for approval, sequential execution, recovery, and review. The scope ends at local handback. [Upstream ticket format](../vendor/mattpocock-skills/skills/engineering/to-tickets/SKILL.md) · [Current AFK contract](../skills/software-os/references/afk.md) · [Release roadmap](sop-integration-plan.md#stage-6-verify-the-installed-release)
+
+## Developer workflow
+
+### One code-change ticket
+
+In the target checkout, ask `$software-os Prepare a local AFK run for https://github.com/acme/equipment/issues/57. Show me the definition and digest.` An open, ready ticket with a clear outcome and verifiable acceptance criteria can enter directly. The issue body or its authoritative agent brief supplies the assignment. Skip `$to-spec` and `$to-tickets` for this route.
+
+| Example ticket | What verification should establish |
+| --- | --- |
+| Fix a bug in the overdue count | Reproduce the reported failure on the starting revision. Demonstrate that the regression test passes after the fix. |
+| Refactor the loan query | Check the named public behaviors before and after the refactor. Also verify the requested structural change, such as removing a duplicate query. |
+| Add a flag, update a dependency, or change a build script | Exercise the outcome the ticket specifies using the relevant CLI, integration test, or build. |
+
+These are verification examples. Ticket type labels are optional context. The same importer, approval and runner apply to every kind of code change. If the outcome or checks are unclear, preparation identifies the missing decision. After approval, inspect or resume the run as in steps 4 and 5 below.
+
+### A spec with selected tickets
+
+| Step | What the developer does | What they get |
+| --- | --- | --- |
+| 1. Write the spec | In the target checkout, run `$to-spec` once the idea is settled. Confirm how the feature should be tested. The skill writes the spec to the configured tracker. | A spec issue, for example `acme/equipment#42`. |
+| 2. Create tickets | Run `$to-tickets https://github.com/acme/equipment/issues/42`. Review the split and blockers, then authorize publication. | Ready-labeled tickets. In this example, #43 and #45 can start independently. #44 needs #43. |
+| 3. Prepare locally | Ask `$software-os Prepare a local AFK run for https://github.com/acme/equipment/issues/42 with tickets #43, #44 and #45. Show me the definition and digest.` Start here if the backlog already exists. | Source links, acceptance criteria, blocker graph, base commit, checks, local destinations, limits, the complete definition and its approval digest. |
+| 4. Launch | After reviewing the definition, reply `I approve <exact SHA-256>. Launch this run.` | The local runner starts one eligible ticket at a time. #44 becomes runnable once #43 passes integration checks. |
+| 5. Inspect or resume | Open the reported handback or ask `$software-os Resume the same run with my approved digest <SHA-256>.` | Ticket outcomes, exact integration SHA, checks and independent review. Publishing the branch or closing tickets is a separate developer action. |
+
+Selecting a single child ticket works the same way. The developer initiates every import and launch. The ready label filters eligible work. Only explicit approval of the run digest authorizes execution.
+
+## Import design
+
+**One new command on the local host.** The installed skill would invoke the following proposed command. `skill_dir` is the installed Software OS skill directory. The authenticated `gh` CLI needs read access to the selected repository’s issues.
+
+```sh
+python3 "$skill_dir/scripts/afk_github.py" --checkout "$PWD" \
+  --spec https://github.com/acme/equipment/issues/42 \
+  --ticket 43 --ticket 44 --ticket 45
+```
+
+For a standalone ticket, use the same importer with one issue URL.
+
+```sh
+python3 "$skill_dir/scripts/afk_github.py" --checkout "$PWD" \
+  --issue https://github.com/acme/equipment/issues/57
+```
+
+Accept either `--issue` or `--spec` with one or more `--ticket` arguments. The supplied URL fixes the GitHub.com repository for every request, including in a fork. Show both the source repository and target checkout during review. Reject PRs and leave unselected work out. The command prints JSON with the existing plan’s `spec` and `tickets` paths and a source summary for the operator. The procedure fills in checks, limits, Git refs and the run directory from project and owner choices. Issue and comment text cannot set those fields.
+
+**Capture the source.** Use argument arrays with `gh api --hostname github.com --method GET`. Read the selected issues, comments and blocker relationships. For a spec run, also read the spec and its child membership. Follow pagination. Preserve stable repository and issue IDs, issue numbers, URLs, titles, bodies, labels, state, source update times and comment IDs, authors, bodies and update times. Re-read the relevant content and relationships before publishing a snapshot. Retry a changing capture a bounded number of times, then report the issues that changed. Authentication, rate limits, incomplete pages or inaccessible blockers must produce an actionable error. [GitHub CLI pagination](https://cli.github.com/manual/gh_api) · [Issue comments](https://docs.github.com/en/rest/issues/comments)
+
+**Interpret the tickets.** Apply these rules before preparing a run.
+
+| Input | Proposed behavior |
+| --- | --- |
+| Eligibility and membership | Require an open ticket with the project’s mapped `ready-for-agent` label. Standalone tickets can have any type and need no parent. For a spec run, verify membership using native sub-issues or the pinned tracker’s explicit parent reference. A parent groups work. Only a blocking relationship orders it. |
+| Acceptance criteria | Use the maintainer’s authoritative `Agent Brief` when present, otherwise use the issue’s checklist. For a prose ticket, the procedure proposes verbatim statements of the expected outcome and the importer validates them against the captured text. Show those statements and their source during normal approval. If authorship is unclear or multiple briefs compete, let the owner select the exact comment URL. Join continuation lines into each criterion and preserve the original formatting in the full brief. If criteria are missing, identify the issue to clarify. Other comments are attributed context. |
+| Dependencies | Read native `blocked_by` relationships. Support the pinned tracker’s top-level `Blocked by:` line and the ticket template’s `## Blocked by` section for text-backed tickets. Conflicting declarations need resolution. Use an explicit text-backed mode if the project uses that convention and native relationships are unavailable. An API failure alone cannot establish an empty graph. |
+| Scope and closed blockers | Every open prerequisite must be selected and eligible. Report missing prerequisites by URL. Record an out-of-scope prerequisite closed as completed in the approved snapshot, and show it as an assumption about the chosen base. A closure for another or unknown reason needs clarification. Reject cycles, self-dependencies and cross-repository blockers in this first version. |
+
+[Matt’s GitHub tracker conventions](../vendor/mattpocock-skills/skills/engineering/setup-matt-pocock-skills/issue-tracker-github.md) · [Agent brief examples](../vendor/mattpocock-skills/skills/engineering/triage/AGENT-BRIEF.md) · [GitHub sub-issues](https://docs.github.com/en/rest/issues/sub-issues) · [GitHub issue dependencies](https://docs.github.com/en/rest/issues/issue-dependencies)
+
+**Bind GitHub evidence to the approval.** Generate `.scratch/afk-imports/<snapshot-hash>/spec.md` and `issues/<number>-github-<id>.md` underneath the same snapshot directory. Each ticket starts with the numbered title, normalized status, selected blocker numbers and complete acceptance checklist expected by the local parser. Put the attributed source, authoritative brief reference and relationship evidence under a separate heading in the same approved Markdown file. Keep source text out of control fields. Re-parse the generated files with the existing AFK parser and compare the resulting criteria and graph to the captured issues before publishing.
+
+For `--issue`, render both local files from the same captured issue revision. The scope file identifies the issue and reproduces its authoritative description and constraints. The ticket file supplies its criteria and blocker evidence. Show one GitHub issue and one work item in the approval and handback. The two local paths satisfy the runner’s existing input contract. An open blocker stops a standalone import and is reported by URL.
+
+Sort by stable identifiers, use deterministic rendering, and exclude the local clock from the snapshot hash. Build in a temporary sibling directory and publish the complete directory atomically. Reuse an existing snapshot only after checking its bytes and ordinary file paths. Keep snapshots outside the AFK run directory and retain them for resume. A failed import must leave existing snapshots and Git refs intact.
+
+**Run from the approved copy.** The regular `afk.py prepare`, `preflight`, `launch` and `resume` commands consume the generated paths. The existing digest covers their paths and bytes, including provenance. Workers need no GitHub calls or credentials from the importer. Later GitHub edits require a fresh import and approval to enter a run. Editing a local approved file prevents launch or resume with the old digest. The human-readable handback can recover URLs from the approved snapshots alongside the existing JSON results. [Approval and recovery](../skills/software-os/references/afk.md#obtain-and-verify-approval)
+
+## Implementation order and acceptance
+
+| Slice | Work | Acceptance before moving on |
+| --- | --- | --- |
+| 1. Read GitHub issues | Add the installed `scripts/afk_github.py` reader and recorded-response tests for both entry points. Cover a standalone issue without a parent or type label, a prose ticket, Matt’s published ticket, and a triaged brief. | A fake `gh` records only GET requests to the explicit repo. A brief on page two is found. PRs, denied reads, changing input and ambiguous briefs produce specific errors. |
+| 2. Produce AFK inputs | Add deterministic rendering and atomic publication. Reuse `markdown_snapshot` and `ticket_snapshots` for validation. | A standalone issue yields one runnable ticket, and an open blocker prevents its launch. The three-ticket graph and multiline acceptance criteria survive a round trip. Repeated imports reuse identical bytes. An edited brief or changed choice of acceptance statements changes the snapshot. Quoted headings in comments cannot add blockers. Missing, closed, conflicting and cyclic dependencies exercise the rules above. |
+| 3. Connect the installed workflow | Update the skill entry, AFK procedure and README with the interaction above, both tracker formats, and handback lookup. Feed the generated paths to the existing plan builder procedure. | From a clean installation, prepare the definition, approve its exact digest, launch, interrupt and resume locally with GitHub access disabled for the run. A modified local snapshot stops recovery. Existing local Markdown runs and schema-1/schema-2 recovery pass. |
+| 4. Verify against GitHub | Run a standalone bug, a standalone refactor, and the three-ticket equipment feature from GitHub in a designated test repo. Run the unit suite and offline SOP checks. Record source IDs, digests, dependency order, verified SHAs, checks and review. | The bug regression fails on the base and passes on the fix. The refactor preserves public behavior and achieves the requested structural change. The feature retains the expected graph and CLI behavior. Each handback maps outcomes to the original issues. Compare tracker state before and after the AFK runs to verify read-only behavior. |
+
+Use `python3 -m unittest discover -s tests` and `python3 scripts/evaluate_sop.py check` for the regression gates. Reuse the equipment fixture and existing installed-release pilot for the end-to-end comparison. [Equipment fixture](fixtures/upstream-equipment/README.md) · [Installed-release evaluation](sop-release-evaluation.md)
+
+**Approved scope.** Give a standalone code-change ticket a direct path to AFK. Use the spec-and-tickets route when shared requirements or dependencies span several tickets. Both routes show the selected work, verification and starting commit before launch.
