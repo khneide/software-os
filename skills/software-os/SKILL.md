@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Guide interactive software development, from new-project discovery and bootstrap through ongoing changes in existing repositories. Also review proposed tests and manage optional Codex repository enrollment.
+description: Guide interactive software development, from new-project discovery and bootstrap through ongoing changes in existing repositories. Also review proposed tests, manage optional Codex repository enrollment, and preflight explicitly requested unattended work.
 ---
 
 # Software OS
@@ -18,6 +18,10 @@ Use this procedure when the requested default is for Codex. When the user asks t
 Read the project's existing instructions for conflicts with the requested change. From the target Git worktree, run `python3 "<skill directory>/scripts/enrollment.py" enable`, `refresh` or `remove` as requested. Resolve the script relative to this entry. It updates the worktree root's `AGENTS.md` from the bundled [enrollment text](assets/enrollment.md). Inspect the result and report which file and revision changed. The default takes effect in a fresh session.
 
 If the helper reports edited or ambiguous instructions, show the affected text to the owner and ask how to reconcile it. Keep the current file intact. An unenrolled repository requires an enable request before it acquires a default.
+
+## Unattended implementation preflight
+
+Read [AFK preflight](references/afk.md) only when the owner explicitly invokes Software OS and requests AFK or unattended implementation. Repository enrollment, an ordinary implementation request, and a request to work autonomously in the current session do not authorize this route. The AFK route currently prepares and verifies a run definition and reports the result.
 
 ## Interactive development
 

@@ -1,0 +1,365 @@
+"""Prepare and validate a bounded Software OS run for a local Git checkout."""
+
+import argparse
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path, PurePosixPath
+import posixpath
+import re
+import shutil
+import subprocess
+
+
+PLAN_FIELDS = {
+    "checkout", "base_ref", "base_sha", "spec", "tickets", "checks",
+    "integration_ref", "ticket_ref_prefix", "run_dir", "limits",
+}
+LIMIT_FIELDS = {"attempts_per_ticket", "runtime_seconds"}
+LOCAL_BRANCHES = "refs/heads/"
+COMMIT_ID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+TICKET_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+DEPENDENCY_LINK = re.compile(r"(?:- )?\[[^\]\n]+\]\(([^()\n]+)\)")
+HEADING = re.compile(r"^#{1,2} +(.+?) *$", re.MULTILINE)
+
+
+class PreflightError(Exception):
+    """The run needs a decision or correction from the owner."""
+
+
+def unique_fields(pairs):
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            raise PreflightError(f"Duplicate JSON field {name!r}.")
+        fields[name] = value
+    return fields
+
+
+def require_fields(value, fields, description):
+    if not isinstance(value, dict):
+        raise PreflightError(f"{description} must be a JSON object.")
+    missing = fields - value.keys()
+    unexpected = value.keys() - fields
+    if missing or unexpected:
+        details = [f"missing {', '.join(sorted(missing))}"] if missing else []
+        if unexpected:
+            details.append(f"unknown {', '.join(sorted(unexpected))}")
+        raise PreflightError(f"{description} has {' and '.join(details)}.")
+
+
+def require_string(value, description):
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        raise PreflightError(f"{description} must be a nonempty string.")
+    return value
+
+
+def git(checkout, *arguments):
+    # Resolve the approved checkout independently of caller-supplied Git overrides.
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment["GIT_NO_LAZY_FETCH"] = "1"
+    result = subprocess.run(
+        ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false",
+         "-C", checkout, *arguments],
+        env=environment, capture_output=True,
+    )
+    if result.returncode:
+        detail = os.fsdecode(result.stderr).strip()
+        raise PreflightError(detail or f"Git could not resolve {' '.join(arguments)}.")
+    return os.fsdecode(result.stdout).removesuffix("\n")
+
+
+def absolute_path(value, description):
+    path = Path(require_string(value, description))
+    if not path.is_absolute():
+        raise PreflightError(f"{description} must be an absolute path.")
+    return path
+
+
+def checkout_root(value, expected):
+    checkout = Path(value).resolve(strict=True)
+    expected = absolute_path(expected, "Plan checkout").resolve(strict=True)
+    if checkout != expected:
+        raise PreflightError(f"Target checkout mismatch. Plan names {expected}, got {checkout}.")
+    if Path(git(checkout, "rev-parse", "--show-toplevel")).resolve() != checkout:
+        raise PreflightError(f"Use the checkout root as the target path: {checkout}")
+    return checkout
+
+
+def local_ref(checkout, value, description):
+    ref = require_string(value, description)
+    if not ref.startswith(LOCAL_BRANCHES):
+        raise PreflightError(f"{description} must be a full local ref under {LOCAL_BRANCHES}.")
+    git(checkout, "check-ref-format", ref)
+    return ref
+
+
+def refs_overlap(first, second):
+    first, second = first.casefold(), second.casefold()
+    return first == second or first.startswith(second + "/") or second.startswith(first + "/")
+
+
+def paths_overlap(first, second):
+    return first.is_relative_to(second) or second.is_relative_to(first)
+
+
+def require_base(checkout, ref, sha):
+    if not COMMIT_ID.fullmatch(require_string(sha, "Base SHA")):
+        raise PreflightError("Base SHA must be a full lowercase Git commit ID.")
+    if git(checkout, "symbolic-ref", "HEAD") != ref:
+        raise PreflightError(f"Checkout must be on the approved base branch {ref}.")
+    if git(checkout, "rev-parse", "--verify", f"{ref}^{{commit}}") != sha:
+        raise PreflightError("Starting revision does not match the approved base SHA.")
+
+
+def require_unused_refs(checkout, *destinations):
+    existing = git(checkout, "for-each-ref", "--format=%(refname)", LOCAL_BRANCHES).splitlines()
+    for destination in destinations:
+        for ref in existing:
+            if refs_overlap(destination, ref):
+                raise PreflightError(f"Destination {destination} overlaps existing branch {ref}.")
+
+
+def run_location(checkout, value):
+    path = absolute_path(value, "Run directory")
+    if path.name in ("", ".", "..") or ".git" in (part.casefold() for part in path.parts):
+        raise PreflightError("Use a fresh run directory outside Git metadata.")
+    directory = path.resolve()
+    if directory != path:
+        raise PreflightError(f"Use the canonical run directory: {directory}")
+    if paths_overlap(directory, Path(__file__).resolve().parents[1]):
+        raise PreflightError("Run directory must be separate from the installed skill.")
+    git_directories = [
+        Path(git(checkout, "rev-parse", "--path-format=absolute", flag)).resolve()
+        for flag in ("--git-dir", "--git-common-dir")
+    ]
+    for git_directory in git_directories:
+        if paths_overlap(directory, git_directory):
+            raise PreflightError(f"Run directory overlaps Git metadata: {git_directory}")
+    return directory
+
+
+def require_fresh_destination(definition):
+    """Check launch-only destinations before attempting any project writes."""
+    checkout = definition["checkout"]
+    directory = Path(definition["run_dir"])
+    if directory.exists() or directory.is_symlink():
+        raise PreflightError(f"Use a fresh run directory: {directory}")
+    if not directory.parent.is_dir() or not os.access(directory.parent, os.W_OK | os.X_OK):
+        raise PreflightError(f"Run directory needs a writable, existing parent: {directory.parent}")
+    worktrees = git(checkout, "worktree", "list", "--porcelain", "-z").split("\0")
+    for entry in worktrees:
+        if entry.startswith("worktree "):
+            worktree = Path(entry.removeprefix("worktree ")).resolve()
+            if paths_overlap(directory, worktree):
+                raise PreflightError(f"Run directory must be separate from registered worktrees: {worktree}")
+    require_unused_refs(checkout, definition["integration_ref"], definition["ticket_ref_prefix"])
+
+
+def markdown_snapshot(checkout, name, description):
+    name = require_string(name, description)
+    path = PurePosixPath(name)
+    if (path.is_absolute() or ".." in path.parts or path.as_posix() != name
+            or ".git" in (part.casefold() for part in path.parts) or path.suffix != ".md"):
+        raise PreflightError(f"{description} must be a canonical, checkout-relative Markdown path.")
+    file = checkout / path
+    if file.resolve(strict=True) != file or not file.is_file():
+        raise PreflightError(f"{description} must be an ordinary file within the checkout: {name}")
+    contents = file.read_bytes()
+    markdown = contents.decode("utf-8")
+    if not markdown.strip():
+        raise PreflightError(f"{description} is empty: {name}")
+    return {"path": name, "sha256": hashlib.sha256(contents).hexdigest(), "markdown": markdown}
+
+
+def ticket_section(snapshot, heading):
+    markdown = snapshot["markdown"].replace("\r\n", "\n")
+    matches = list(HEADING.finditer(markdown))
+    indexes = [index for index, match in enumerate(matches) if match[1].casefold() == heading.casefold()]
+    if len(indexes) != 1:
+        raise PreflightError(f"{snapshot['path']} needs exactly one {heading!r} heading.")
+    index = indexes[0]
+    end = matches[index + 1].start() if index + 1 < len(matches) else len(markdown)
+    body = markdown[matches[index].end():end].strip()
+    if not body:
+        raise PreflightError(f"{snapshot['path']} needs content under {heading!r}.")
+    return body
+
+
+def ticket_dependencies(snapshot, tickets_by_path):
+    blocked_by = ticket_section(snapshot, "Blocked by")
+    if blocked_by.casefold() in ("none", "none."):
+        return []
+    dependencies = []
+    for line in blocked_by.splitlines():
+        if not line.strip():
+            continue
+        link = DEPENDENCY_LINK.fullmatch(line.strip())
+        if not link:
+            raise PreflightError(f"{snapshot['path']} needs a Markdown ticket link per dependency.")
+        dependency = posixpath.normpath(posixpath.join(posixpath.dirname(snapshot["path"]), link[1]))
+        if dependency not in tickets_by_path:
+            raise PreflightError(f"Unknown dependency {link[1]!r} in {snapshot['path']}.")
+        identifier = tickets_by_path[dependency]
+        if identifier in dependencies:
+            raise PreflightError(f"Duplicate dependency {link[1]!r} in {snapshot['path']}.")
+        dependencies.append(identifier)
+    return dependencies
+
+
+def require_acyclic(tickets):
+    remaining = {ticket["id"]: set(ticket["depends_on"]) for ticket in tickets}
+    while remaining:
+        ready = {identifier for identifier, dependencies in remaining.items() if not dependencies}
+        if not ready:
+            raise PreflightError(f"Dependency cycle blocks: {', '.join(sorted(remaining))}.")
+        remaining = {
+            identifier: dependencies - ready for identifier, dependencies in remaining.items()
+            if identifier not in ready
+        }
+
+
+def ticket_snapshots(checkout, names, spec):
+    if not isinstance(names, list) or not names:
+        raise PreflightError("List one or more Markdown tickets.")
+    tickets = []
+    identifiers = set()
+    for name in names:
+        ticket = markdown_snapshot(checkout, name, "Ticket")
+        identifier = PurePosixPath(name).stem
+        if not TICKET_ID.fullmatch(identifier):
+            raise PreflightError(f"Use a lowercase alphanumeric ticket filename with optional dashes: {name}")
+        if identifier in identifiers or name == spec["path"]:
+            raise PreflightError(f"Ticket must have a unique filename and differ from the spec: {name}")
+        identifiers.add(identifier)
+        ticket["id"] = identifier
+        ticket["acceptance"] = ticket_section(ticket, "Acceptance criteria")
+        tickets.append(ticket)
+    tickets_by_path = {ticket["path"]: ticket["id"] for ticket in tickets}
+    for ticket in tickets:
+        ticket["depends_on"] = ticket_dependencies(ticket, tickets_by_path)
+    require_acyclic(tickets)
+    return tickets
+
+
+def check_commands(checkout, sha, commands):
+    if not isinstance(commands, list) or not commands:
+        raise PreflightError("List one or more check commands as argument arrays.")
+    checks = []
+    for command in commands:
+        if not isinstance(command, list) or not command:
+            raise PreflightError("Each check must be a nonempty argument array.")
+        executable = require_string(command[0], "Check executable")
+        if any(not isinstance(argument, str) or "\0" in argument for argument in command):
+            raise PreflightError("Check arguments must be strings without NUL characters.")
+        if executable.startswith("./"):
+            path = PurePosixPath(executable)
+            if ".." in path.parts or ".git" in (part.casefold() for part in path.parts):
+                raise PreflightError(f"Check executable must be inside the clean checkout: {executable}")
+            # Read the approved commit, not a potentially modified source worktree.
+            tree = git(checkout, "ls-tree", sha, "--", f":(literal){path.as_posix()}")
+            if not tree.startswith("100755 blob "):
+                raise PreflightError(f"Check executable must be tracked and executable at {sha}: {executable}")
+        else:
+            resolved = shutil.which(executable)
+            if not resolved or not Path(resolved).is_absolute():
+                raise PreflightError(f"Check executable needs an absolute host path: {executable}")
+            executable = resolved
+        checks.append([executable, *command[1:]])
+    return checks
+
+
+def resolve_definition(checkout, plan_file):
+    """Resolve an owner draft into the exact JSON definition presented for approval."""
+    plan = json.loads(Path(plan_file).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    require_fields(plan, PLAN_FIELDS, "Run plan")
+    checkout = checkout_root(checkout, plan["checkout"])
+    base_ref = local_ref(checkout, plan["base_ref"], "Base branch")
+    require_base(checkout, base_ref, plan["base_sha"])
+    integration_ref = local_ref(checkout, plan["integration_ref"], "Integration branch")
+    ticket_prefix = local_ref(checkout, plan["ticket_ref_prefix"], "Ticket ref prefix")
+    if any(refs_overlap(ref, base_ref) for ref in (integration_ref, ticket_prefix)):
+        raise PreflightError("Destination refs overlap the approved base branch.")
+    if refs_overlap(integration_ref, ticket_prefix):
+        raise PreflightError("Integration branch and ticket ref prefix overlap.")
+    run_dir = run_location(checkout, plan["run_dir"])
+    require_fields(plan["limits"], LIMIT_FIELDS, "Run limits")
+    for name, value in plan["limits"].items():
+        if type(value) is not int or value < 1:
+            raise PreflightError(f"Limit {name!r} must be a positive integer.")
+    spec = markdown_snapshot(checkout, plan["spec"], "Spec")
+    tickets = ticket_snapshots(checkout, plan["tickets"], spec)
+    checks = check_commands(checkout, plan["base_sha"], plan["checks"])
+    return {
+        "schema_version": 1,
+        "checkout": str(checkout),
+        "base_ref": base_ref,
+        "base_sha": plan["base_sha"],
+        "spec": spec,
+        "tickets": tickets,
+        "checks": checks,
+        "integration_ref": integration_ref,
+        "ticket_ref_prefix": ticket_prefix,
+        "run_dir": str(run_dir),
+        "artifact_dir": str(run_dir / "artifacts"),
+        "worktree_root": str(run_dir / "worktrees"),
+        "limits": plan["limits"],
+        "permissions": {
+            "git_owner": "local-host",
+            "worker_writes": "assigned-worktree",
+            "remote_writes": False,
+            "deployments": False,
+        },
+    }
+
+
+def prepare(checkout, plan_file):
+    definition = resolve_definition(checkout, plan_file)
+    require_fresh_destination(definition)
+    return definition
+
+
+def definition_digest(definition):
+    encoded = json.dumps(definition, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
+def verify_approval(definition, approval):
+    """Validate the digest supplied through the trusted operator entry point."""
+    if not approval:
+        raise PreflightError("Missing owner approval. Review the run definition from prepare.")
+    if not isinstance(approval, str) or not re.fullmatch(r"[0-9a-f]{64}", approval) or not hmac.compare_digest(
+        definition_digest(definition), approval
+    ):
+        raise PreflightError("Stale or mismatched approval. Review the current run definition with the owner.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("prepare", "preflight"))
+    parser.add_argument("--checkout", required=True)
+    parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--approval", help="Exact SHA-256 explicitly approved by the owner")
+    args = parser.parse_args()
+    if args.action == "prepare" and args.approval is not None:
+        parser.error("Supply the owner's approval to preflight.")
+    try:
+        if args.action == "preflight" and not args.approval:
+            raise PreflightError("Missing owner approval. Review the run definition from prepare.")
+        definition = prepare(args.checkout, args.plan)
+        if args.action == "preflight":
+            verify_approval(definition, args.approval)
+        result = {
+            "status": "preflight_passed" if args.action == "preflight" else "approval_required",
+            "message": "Unattended execution is pending implementation.",
+            "approval_sha256": definition_digest(definition),
+            "definition": definition,
+        }
+        print(json.dumps(result, indent=2, sort_keys=True))
+    except (PreflightError, OSError, RuntimeError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()
