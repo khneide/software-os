@@ -55,15 +55,22 @@ Save the exact draft as UTF-8 JSON. For `to-spec`, wrap the authored title and f
 
 Each `blocked_by` uses unique draft ticket keys or existing issue numbers in the target repository. Native relationships are the default. For a project explicitly using text relationships, set `"relationships": "text"`. Supply ticket bodies without duplicate parent or blocker declarations so the adapter can render those relationships from the approved graph.
 
-Show the owner the exact spec or ticket content, target repository, verified login and connection, mapped ready label, parent and blocker graph. Explain that publication requires Issues write access and wait for explicit permission to publish that draft. If a session-only token must be entered privately, confirm the intended login and give the owner the exact approved command to run in their private terminal. The adapter verifies that login before contacting the tracker.
+Set `repo` to the publication target, `draft` to the draft file, `connection` to the selected reference, and `ready_label` to the mapped label. For an explicitly unlabelled publication use `--no-ready-label` in place of `--ready-label` in both commands. Carry forward `--ignore-environment` only when the owner chose to ignore inherited tokens.
 
-After approval, set `repo` to the approved target, `login` and `connection` to the approved values, `ready_label` to the mapped label, and `draft` to the approved file path. For an explicitly approved unlabelled publication use `--no-ready-label` in place of `--ready-label`. Carry forward `--ignore-environment` only when the owner chose to ignore inherited tokens.
+```sh
+python3 "$skill_dir/scripts/github_publish.py" prepare \
+  --repo "$repo" --draft "$draft" --connection "$connection" --ready-label "$ready_label"
+```
+
+Show the owner the complete `publication` and `approval_sha256` from `prepare`. Review the spec or ticket content, repository, verified login and connection, ready label, parent and blockers. In text-backed publication, the preview uses `#<draft:key>` where GitHub will assign a new issue number. Explain that publication requires Issues write access and wait for the owner to reply `I approve <exact SHA-256>. Publish this draft.` Use the digest from that reply and the verified `login` from the review. Run `prepare` again and get a fresh approval when the effective publication changes.
 
 ```sh
 python3 "$skill_dir/scripts/github_publish.py" publish \
   --repo "$repo" --draft "$draft" --expected-login "$login" \
-  --connection "$connection" --ready-label "$ready_label" --approved
+  --connection "$connection" --ready-label "$ready_label" --approval "$owner_approved_digest"
 ```
+
+For a session-only credential, have the owner run `prepare` in a private terminal with `--connection prompt` or the chosen environment connection. Ask them to share the review output and confirm the intended login and exact digest. Give them the matching `publish` command with the same connection and approved digest to run in that terminal. With `prompt`, the adapter requests hidden token entry again for publication. Keep the token entry in the private terminal.
 
 Return the verified issue URLs and authors from the receipt. Check the published content and the approved relationships and label before handing off. If an attempt reports partial writes, reconcile the confirmed issue URLs and current tracker state with the draft before asking the owner to approve a recovery action.
 

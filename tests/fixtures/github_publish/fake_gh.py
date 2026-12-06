@@ -75,6 +75,8 @@ def linked_pages(ids):
 
 if verb == "GET":
     if not suffix:
+        if "draft_replacement" in tracker:
+            Path(os.environ["PUBLISH_TEST_DRAFT"]).write_text(json.dumps(tracker["draft_replacement"]))
         finish({"id": 1, "full_name": repo, "html_url": base_url, "has_issues": True})
     if suffix[0] == "labels":
         label = unquote(suffix[1])

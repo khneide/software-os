@@ -2,6 +2,8 @@
 
 import argparse
 from dataclasses import dataclass
+import hashlib
+import hmac
 import json
 from pathlib import Path
 import re
@@ -28,6 +30,7 @@ class DraftIssue:
 
 @dataclass(frozen=True)
 class Draft:
+    kind: str
     issues: tuple
     parent: Optional[int]
     relationships: str
@@ -74,7 +77,7 @@ def load_draft(path):
     except (OSError, ValueError) as error:
         raise PublicationError("Could not read the draft as a UTF-8 JSON file.") from error
     if isinstance(payload, dict) and payload.keys() == {"spec"}:
-        return Draft((draft_issue(payload["spec"]),), None, "native")
+        return Draft("spec", (draft_issue(payload["spec"]),), None, "native")
     if (
         not isinstance(payload, dict)
         or payload.keys() - {"parent", "relationships", "tickets"}
@@ -109,7 +112,46 @@ def load_draft(path):
                 break
         else:
             raise PublicationError("Resolve the cycle in the draft ticket blockers before publishing.")
-    return Draft(tuple(ordered), parent, relationships)
+    return Draft("tickets", tuple(ordered), parent, relationships)
+
+
+def text_relationship_header(parent, blockers):
+    lines = []
+    if parent is not None:
+        lines.append(f"Part of #{parent}")
+    if blockers:
+        references = [f"#{ref}" if positive_integer(ref) else f"#<draft:{ref}>" for ref in blockers]
+        lines.append("Blocked by: " + ", ".join(references))
+    return "\n".join(lines) + "\n\n" if lines else ""
+
+
+def prepare_publication(operation, draft, ready_label):
+    payload = {
+        "schema_version": 1,
+        "repository": operation.repository,
+        "login": operation.login,
+        "connection": operation.reference,
+        "ready_label": ready_label,
+        "kind": draft.kind,
+        "parent": draft.parent,
+        "relationships": draft.relationships,
+        "issues": [
+            {
+                "key": entry.key, "title": entry.title, "body": entry.body,
+                "blocked_by": list(entry.blockers),
+                "text_header": text_relationship_header(draft.parent, entry.blockers)
+                if draft.relationships == "text" else "",
+            }
+            for entry in draft.issues
+        ],
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    operation.require_credential_free(canonical)
+    try:
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    except UnicodeEncodeError:
+        raise PublicationError("Use valid Unicode in the draft and publication settings.") from None
+    return {"publication": payload, "approval_sha256": digest}
 
 
 class Tracker:
@@ -242,13 +284,7 @@ class Tracker:
                 blockers = [existing[ref] if positive_integer(ref) else published[ref] for ref in entry.blockers]
                 body = entry.body
                 if draft.relationships == "text":
-                    header = []
-                    if draft.parent is not None:
-                        header.append(f"Part of #{draft.parent}")
-                    if blockers:
-                        header.append("Blocked by: " + ", ".join(f"#{blocker['number']}" for blocker in blockers))
-                    if header:
-                        body = "\n".join(header) + "\n\n" + body
+                    body = text_relationship_header(draft.parent, [blocker["number"] for blocker in blockers]) + body
                 payload = {"title": entry.title, "body": body}
                 native_relationships = draft.relationships == "native" and (draft.parent is not None or bool(blockers))
                 if ready_label and not native_relationships:
@@ -337,37 +373,53 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="Read a planning issue and all comments")
     read.add_argument("--issue", type=int, required=True)
+    prepare = commands.add_parser("prepare", help="Review the effective publication and its approval digest")
     publish = commands.add_parser("publish", help="Publish an approved spec or ticket draft")
-    publish.add_argument("--draft", type=Path, required=True)
-    publish.add_argument("--expected-login", required=True, help="GitHub login approved for these writes")
-    publish.add_argument("--approved", action="store_true", required=True)
-    labels = publish.add_mutually_exclusive_group()
-    labels.add_argument("--ready-label", default="ready-for-agent")
-    labels.add_argument("--no-ready-label", action="store_const", const=None, dest="ready_label")
-    for command in (read, publish):
+    publish.add_argument("--approval", metavar="SHA256", help="reviewed digest from prepare")
+    publish.add_argument("--approved", action="store_true", help=argparse.SUPPRESS)
+    for command in (prepare, publish):
+        command.add_argument("--draft", type=Path, required=True)
+        command.add_argument("--expected-login", required=command is publish,
+                             help="GitHub login approved for these writes")
+        labels = command.add_mutually_exclusive_group()
+        labels.add_argument("--ready-label", default="ready-for-agent")
+        labels.add_argument("--no-ready-label", action="store_const", const=None, dest="ready_label")
+    for command in (read, prepare, publish):
         command.add_argument("--repo", required=True, metavar="OWNER/REPO")
         github_connection.add_selection_arguments(command)
     args = parser.parse_args()
     try:
         publishing = args.command == "publish"
-        if not publishing and not positive_integer(args.issue):
+        reading = args.command == "read"
+        if reading and not positive_integer(args.issue):
             raise PublicationError("Supply a positive issue number in the target repository.")
-        draft = load_draft(args.draft) if publishing else None
+        if publishing and (args.approved or not re.fullmatch(r"[0-9a-f]{64}", args.approval or "")):
+            raise PublicationError("Run prepare and pass the owner-approved digest with --approval SHA256.")
+        draft = None if reading else load_draft(args.draft)
         connection = github_connection.resolve(
             args.repo, args.connection, ignore_environment=args.ignore_environment,
         )
-        if publishing and connection.login.lower() != args.expected_login.lower():
-            raise PublicationError(
-                f"The selected GitHub account is {connection.login}. Approval names {args.expected_login} "
-                f"for {connection.repository}. Select the approved account or get a new approval."
-            )
+        if not reading:
+            if args.expected_login is not None and connection.login.lower() != args.expected_login.lower():
+                connection.require_credential_free(args.expected_login)
+                raise PublicationError(
+                    f"The selected GitHub account is {connection.login}. Approval names {args.expected_login} "
+                    f"for {connection.repository}. Select the approved account or get a new approval."
+                )
+            ready_label = args.ready_label or None
+            proposal = prepare_publication(connection, draft, ready_label)
+            if not publishing:
+                print(json.dumps(proposal, indent=2))
+                return 0
+            if not hmac.compare_digest(args.approval, proposal["approval_sha256"]):
+                raise PublicationError("The publication changed since approval. Run prepare and get a new approval.")
         if args.remember_connection:
             connection.require_rememberable()
         print(f"GitHub {connection.repository} as {connection.login} ({connection.reference}).",
               file=sys.stderr, flush=True)
         tracker = Tracker(connection)
         if publishing:
-            result = tracker.publish(draft, args.ready_label, remember=args.remember_connection)
+            result = tracker.publish(draft, ready_label, remember=args.remember_connection)
         else:
             result = tracker.read(args.issue)
             if args.remember_connection:

@@ -269,6 +269,13 @@ class Operation:
     reference: str
     _token: str = field(repr=False, compare=False)
 
+    def _secrets(self):
+        return {self._token, *(os.environ.get(key) for key in TOKEN_VARIABLES)} - {None, ""}
+
+    def require_credential_free(self, data):
+        if any(secret in data for secret in self._secrets()):
+            raise ConnectionError("The tracker operation contains GitHub credential material in its data.")
+
     def run(self, args, *, timeout=60, input=None, cwd=None):
         """Run a GitHub.com API call with only this operation's credential."""
         prefix = ["api", "--hostname", HOST, "--method"]
@@ -282,13 +289,13 @@ class Operation:
         if not ((method == "GET" and options in ([], ["--paginate", "--slurp"]) and input is None)
                 or (method == "POST" and options == ["--input", "-"] and input is not None)):
             raise ConnectionError("The tracker operation used unsupported GitHub API arguments.")
-        secrets = {self._token, *(os.environ.get(key) for key in TOKEN_VARIABLES)} - {None, ""}
-        if input is not None and any(secret in input for secret in secrets):
-            raise ConnectionError("The tracker operation contains GitHub credential material in its data.")
+        if input is not None:
+            self.require_credential_free(input)
         try:
             result = _gh(args, token=self._token, timeout=timeout, input=input, cwd=cwd)
         except subprocess.TimeoutExpired as error:
             raise subprocess.TimeoutExpired(error.cmd, error.timeout) from None
+        secrets = self._secrets()
         if any(secret in result.stdout for secret in secrets):
             raise ConnectionError("GitHub CLI returned credential material where tracker data was expected.")
         for secret in sorted(secrets, key=len, reverse=True):

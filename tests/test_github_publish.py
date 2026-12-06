@@ -58,6 +58,7 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         home = self.root / "home"
         home.mkdir()
         state_home = self.root / "state"
+        self.preferences = state_home / "software-os"
         self.log = self.root / "requests.jsonl"
         self.state = self.root / "github.json"
         self.initial = {"active": "personal", "repos": {
@@ -73,9 +74,11 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GH_", "GITHUB_"))}
         self.env.update(
             HOME=str(home), CODEX_HOME=str(home / ".codex"), XDG_CONFIG_HOME=str(state_home),
+            SOFTWARE_OS_GITHUB_CONFIG_DIR=str(self.preferences),
             PATH=str(binary) + os.pathsep + os.environ.get("PATH", os.defpath),
             GH_HOST="unrelated.example.invalid", GH_ENTERPRISE_TOKEN="fake-irrelevant-enterprise-secret",
             PUBLISH_TEST_STATE=str(self.state), PUBLISH_TEST_LOG=str(self.log),
+            PUBLISH_TEST_DRAFT=str(self.draft),
         )
         for command in (["git", "init", "-q"],
                         ["git", "remote", "add", "origin", "https://github.com/unrelated/equipment.git"],
@@ -121,15 +124,37 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
             self.assertNotIn(value, retained)
         return process
 
-    def publish(self, *arguments, repo=WORK_REPO, login="company", selection="cli:company", **kwargs):
+    def prepare(self, *arguments, repo=WORK_REPO, selection="cli:company", credential=None):
+        result = self.invoke("prepare", "--repo", repo, "--draft", self.draft,
+                             "--connection", selection, *arguments, credential=credential)
+        return json.loads(result.stdout)
+
+    def publish(self, *arguments, repo=WORK_REPO, login="company", selection="cli:company",
+                approval=None, credential=None, rc=0):
+        if approval is None:
+            approval = self.prepare(*arguments, repo=repo, selection=selection, credential=credential)["approval_sha256"]
         return self.invoke(
             "publish", "--repo", repo, "--expected-login", login, "--draft", self.draft,
-            "--approved", "--connection", selection, *arguments, **kwargs,
+            "--approval", approval, "--connection", selection, *arguments, credential=credential, rc=rc,
         )
 
     def test_authorized_spec_uses_named_cli_account_and_explicit_repository(self):
         self.assertEqual(self.gh_active(), "personal")
-        outcome = self.publish("--ready-label", MAPPED_READY, repo=WORK_REPO.upper())
+        proposal = self.prepare("--ready-label", MAPPED_READY, "--remember-connection", repo=WORK_REPO.upper())
+        self.assertEqual(proposal["publication"], {
+            "schema_version": 1, "repository": WORK_REPO, "login": "company", "connection": "cli:company",
+            "ready_label": MAPPED_READY, "kind": "spec", "parent": None, "relationships": "native",
+            "issues": [{"key": "spec", "title": "A spec", "body": "The approved spec.",
+                        "blocked_by": [], "text_header": ""}],
+        })
+        self.assertRegex(proposal["approval_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotIn(str(self.draft), json.dumps(proposal))
+        self.assertEqual(self.requests(), [["company", "CLI", "GET", "user"]])
+        self.assertFalse(self.preferences.exists())
+        self.assertEqual(self.records(), self.initial)
+
+        outcome = self.publish("--ready-label", MAPPED_READY, "--remember-connection", repo=WORK_REPO,
+                               approval=proposal["approval_sha256"])
         receipt = json.loads(outcome.stdout)
         self.assertEqual(receipt["login"], "company")
         self.assertIn(f"{WORK_REPO} as company (cli:company)", outcome.stderr)
@@ -138,20 +163,30 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.assertEqual(new_issue["url"], f"https://github.com/{WORK_REPO}/issues/44")
         records = self.records()["repos"]
         self.assertEqual(records[WORK_REPO]["issues"]["44"]["labels"], [{"name": MAPPED_READY}])
+        self.assertEqual(records[WORK_REPO]["issues"]["44"]["body"], "The approved spec.")
         self.assertEqual(records[PERSONAL_REPO], self.initial["repos"][PERSONAL_REPO])
+        preferences = json.loads((self.preferences / "github-connections.json").read_text())
+        self.assertEqual(preferences["repositories"][f"github.com/{WORK_REPO}"],
+                         {"reference": "cli:company", "login": "company", "method": "cli"})
         self.assertEqual(self.gh_active(), "personal")
         requests = self.requests()
-        self.assertEqual(requests[0], ["company", "CLI", "GET", "user"])
+        self.assertEqual(requests[:2], [["company", "CLI", "GET", "user"]] * 2)
         self.assertTrue(all(row[:2] == ["company", "CLI"] for row in requests))
-        self.assertTrue(all(row[3].startswith(f"repos/{WORK_REPO}") for row in requests[1:]))
+        self.assertTrue(all(row[3].startswith(f"repos/{WORK_REPO}") for row in requests[2:]))
 
     def test_authorized_native_tickets_use_pat_for_labels_parent_and_blockers(self):
         self.configure_tracker(PERSONAL_REPO, parents={"42": [10043]}, page_size=1, concurrent_label="triage")
         self.draft.write_text(json.dumps({
             "parent": 42, "tickets": [ticket("second", ["first", 43]), ticket("first")],
         }))
-        outcome = self.publish("--ready-label", MAPPED_READY, repo=PERSONAL_REPO, login="personal",
-                               selection="env:GH_TOKEN", credential=WRITE_TOKEN)
+        settings = {"repo": PERSONAL_REPO, "selection": "env:GH_TOKEN", "credential": WRITE_TOKEN}
+        proposal = self.prepare("--ready-label", MAPPED_READY, **settings)
+        self.assertEqual(proposal["publication"]["connection"], "env:GH_TOKEN")
+        self.assertEqual(proposal["publication"]["login"], "personal")
+        self.assertEqual([entry["key"] for entry in proposal["publication"]["issues"]], ["first", "second"])
+        self.assertEqual(proposal["publication"]["issues"][1]["blocked_by"], ["first", 43])
+        outcome = self.publish("--ready-label", MAPPED_READY, login="personal",
+                               approval=proposal["approval_sha256"], **settings)
         receipt = json.loads(outcome.stdout)
         self.assertEqual([(issue["key"], issue["author"]) for issue in receipt["issues"]],
                          [("first", "personal"), ("second", "personal")])
@@ -165,9 +200,9 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
             self.assertEqual(tracker["issues"][number]["labels"], [{"name": "triage"}, {"name": MAPPED_READY}])
         self.assertEqual(records[WORK_REPO], self.initial["repos"][WORK_REPO])
         requests = self.requests()
-        self.assertEqual(requests[0], ["personal", "PAT-write", "GET", "user"])
+        self.assertEqual(requests[:2], [["personal", "PAT-write", "GET", "user"]] * 2)
         self.assertTrue(all(row[:2] == ["personal", "PAT-write"] for row in requests))
-        self.assertTrue(all(row[3].startswith(f"repos/{PERSONAL_REPO}") for row in requests[1:]))
+        self.assertTrue(all(row[3].startswith(f"repos/{PERSONAL_REPO}") for row in requests[2:]))
         routes = [(verb, endpoint.removeprefix(f"repos/{PERSONAL_REPO}"))
                   for _, _, verb, endpoint in requests if endpoint.startswith(f"repos/{PERSONAL_REPO}/issues")]
         self.assertEqual(routes, [
@@ -203,18 +238,28 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.assertEqual(self.gh_active(), "personal")
 
     def test_text_relationships_keep_upstream_convention_and_mapped_label_opt_out(self):
-        self.draft.write_text(json.dumps({"parent": 42, "relationships": "text", "tickets": [ticket("next", [43])]}))
-        self.publish("--no-ready-label")
+        issue = {**ticket("next", ["first", 43]), "title": "Café inventory", "body": "\r\nExact body\n "}
+        payload = {"parent": 42, "relationships": "text", "tickets": [issue, ticket("first")]}
+        self.draft.write_text(json.dumps(payload))
+        proposal = self.prepare("--no-ready-label")
+        publication = proposal["publication"]
+        self.assertIsNone(publication["ready_label"])
+        self.assertEqual(publication["issues"][1], {
+            **issue, "text_header": "Part of #42\nBlocked by: #<draft:first>, #43\n\n",
+        })
+        self.draft.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False), encoding="utf-8")
+        self.publish("--no-ready-label", approval=proposal["approval_sha256"])
         tracker = self.records()["repos"][WORK_REPO]
-        created = tracker["issues"]["44"]
-        self.assertEqual(created["body"], "Part of #42\nBlocked by: #43\n\n" + ticket("next")["body"])
+        created = tracker["issues"]["45"]
+        self.assertEqual(created["title"], issue["title"])
+        self.assertEqual(created["body"], "Part of #42\nBlocked by: #44, #43\n\n" + issue["body"])
         self.assertEqual(created["labels"], [])
         self.assertEqual(tracker["parents"], {})
         self.assertEqual(tracker["blockers"], {})
         self.assertFalse(any("sub_issues" in row[3] or "blocked_by" in row[3] for row in self.requests()))
         self.publish("--ready-label", MAPPED_READY)
-        self.assertEqual(self.records()["repos"][WORK_REPO]["issues"]["45"]["labels"], [{"name": MAPPED_READY}])
-        self.assertEqual([row[3] for row in self.requests() if row[2] == "POST"], [f"repos/{WORK_REPO}/issues"] * 2)
+        self.assertEqual(self.records()["repos"][WORK_REPO]["issues"]["47"]["labels"], [{"name": MAPPED_READY}])
+        self.assertEqual([row[3] for row in self.requests() if row[2] == "POST"], [f"repos/{WORK_REPO}/issues"] * 4)
 
     def test_native_label_opt_out_still_attaches_and_verifies_links(self):
         self.draft.write_text(json.dumps({"parent": 42, "tickets": [ticket("next", [43])]}))
@@ -226,16 +271,72 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.assertFalse(any(row[3].endswith("/labels") for row in self.requests()))
 
     def test_missing_approval_wrong_account_and_invalid_graph_stop_before_repo_requests(self):
-        no_approval = self.invoke("publish", "--repo", WORK_REPO, "--expected-login", "company",
-                                  "--draft", self.draft, "--connection", "cli:company", rc=2)
-        self.assertIn("--approved", no_approval.stderr)
-        wrong_login = self.publish(login="personal", rc=2)
+        arguments = ("publish", "--repo", WORK_REPO, "--expected-login", "company", "--draft", self.draft,
+                     "--connection", "cli:company", "--remember-connection")
+        for extra in ((), ("--approved",), ("--approval", "invalid")):
+            with self.subTest(arguments=extra):
+                no_approval = self.invoke(*arguments, *extra, rc=2)
+                self.assertIn("Run prepare", no_approval.stderr)
+                self.assertIn("--approval SHA256", no_approval.stderr)
+        self.assertEqual(self.requests(), [])
+
+        approval = self.prepare()["approval_sha256"]
+        wrong_login = self.publish(login="personal", approval=approval, rc=2)
         self.assertIn("Approval names personal", wrong_login.stderr)
         self.draft.write_text(json.dumps({"tickets": [ticket("one", ["two"]), ticket("two", ["one"])]}))
-        invalid = self.publish(rc=2)
+        invalid = self.publish(approval=approval, rc=2)
         self.assertIn("cycle", invalid.stderr)
-        self.assertEqual(self.requests(), [["company", "CLI", "GET", "user"]])
+        self.assertEqual(self.requests(), [["company", "CLI", "GET", "user"]] * 2)
+        self.assertFalse(self.preferences.exists())
         self.assertEqual(self.records(), self.initial)
+
+    def test_approval_binds_every_publication_setting_before_tracker_or_preference_writes(self):
+        issue = ticket("next", [43])
+        payload = {"parent": 42, "relationships": "native", "tickets": [issue]}
+        self.draft.write_text(json.dumps(payload))
+        approval = self.prepare()["approval_sha256"]
+        for field, changed_draft, options, settings in (
+            ("body whitespace", {"tickets": [{**issue, "body": issue["body"] + "\n"}]}, (), {}),
+            ("blocker", {"tickets": [{**issue, "blocked_by": []}]}, (), {}),
+            ("title", {"tickets": [{**issue, "title": "Another title"}]}, (), {}),
+            ("parent", {"parent": 43}, (), {}),
+            ("repository", {}, (), {"repo": PERSONAL_REPO}),
+            ("connection", {}, (), {"selection": "env:GH_TOKEN", "credential": READ_ONLY_TOKEN}),
+            ("mode", {"relationships": "text"}, (), {}),
+            ("label", {}, ("--ready-label", MAPPED_READY), {}),
+            ("label opt-out", {}, ("--no-ready-label",), {}),
+        ):
+            with self.subTest(field=field):
+                self.draft.write_text(json.dumps({**payload, **changed_draft}))
+                failure = self.publish("--remember-connection", *options, approval=approval, rc=2, **settings)
+                self.assertIn("publication changed since approval", failure.stderr)
+
+        self.draft.write_text(json.dumps(payload))
+        proposal = self.prepare(selection="env:GH_TOKEN", credential=READ_ONLY_TOKEN)
+        changed_login = self.publish("--remember-connection", login="personal", selection="env:GH_TOKEN",
+                                     credential=WRITE_TOKEN, approval=proposal["approval_sha256"], rc=2)
+        self.assertIn("publication changed since approval", changed_login.stderr)
+        self.assertTrue(all(row[2:] == ["GET", "user"] for row in self.requests()))
+        self.assertEqual(self.records(), self.initial)
+        self.assertFalse(self.preferences.exists())
+
+    def test_prepare_rejects_credentials_in_draft_without_printing_them(self):
+        private_draft = self.root / "private.json"
+        private_draft.write_text(json.dumps({"spec": {"title": "A spec", "body": CLI_SECRET}}))
+        failure = self.invoke("prepare", "--repo", WORK_REPO, "--draft", private_draft,
+                              "--connection", "cli:company", rc=2)
+        self.assertIn("credential material", failure.stderr)
+        self.assertEqual(failure.stdout, "")
+
+    def test_publication_uses_approved_values_when_file_changes_during_preflight(self):
+        replacement = {"spec": {"title": "Changed spec", "body": "Changed body."}}
+        self.configure_tracker(draft_replacement=replacement)
+        proposal = self.prepare()
+        self.publish(approval=proposal["approval_sha256"])
+        self.assertEqual(json.loads(self.draft.read_text()), replacement)
+        created = self.records()["repos"][WORK_REPO]["issues"]["44"]
+        approved = proposal["publication"]["issues"][0]
+        self.assertEqual((created["title"], created["body"]), (approved["title"], approved["body"]))
 
     def test_partial_native_write_reports_confirmed_issues_and_stops_the_batch(self):
         self.draft.write_text(json.dumps({"tickets": [ticket("one"), ticket("two", ["one"]), ticket("three")]}))
