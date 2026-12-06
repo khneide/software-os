@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 class InstallError(Exception):
@@ -116,13 +117,13 @@ def load_bundle(source, skill_root):
         if tree_digest(path) != skill["sha256"] or skill_name(path) != name:
             raise InstallError(f"Pinned upstream skill {name!r} differs at {path}")
         bundle[name] = (path, upstream_root / name, skill["sha256"])
-    return bundle, license_path
+    return bundle, license_path, manifest
 
 
 def install(source, directory, link):
     root = project_root(directory)
     skill_root = root / ".agents" / "skills"
-    bundle, license_path = load_bundle(source, skill_root)
+    bundle, license_path, manifest = load_bundle(source, skill_root)
     discovered = discover(directory, root, bundle)
     to_install = {}
     reused = {}
@@ -153,11 +154,22 @@ def install(source, directory, link):
             raise InstallError(f"Install directory points outside the project: {parent}")
         if parent.exists() and not parent.is_dir():
             raise InstallError(f"Install directory is occupied: {parent}")
-    if any(name != "software-os" for name in to_install):
-        upstream_root.mkdir(parents=True, exist_ok=True)
-        if not license_target.exists():
-            with license_target.open("xb") as installed_license:
-                installed_license.write(license_path.read_bytes())
+    resolution = upstream_root / "software-os-resolution.json"
+    if resolution.is_symlink() or (resolution.exists() and not resolution.is_file()):
+        raise InstallError(f"Upstream resolution path is occupied: {resolution}")
+    if resolution.is_file():
+        try:
+            previous = json.loads(resolution.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise InstallError(f"Upstream resolution path is occupied: {resolution}") from error
+        if (not isinstance(previous, dict) or previous.keys() != {"schema_version", "lock", "paths"}
+                or previous["schema_version"] != 1 or not isinstance(previous["lock"], dict)
+                or not isinstance(previous["paths"], dict)):
+            raise InstallError(f"Upstream resolution path is occupied: {resolution}")
+    upstream_root.mkdir(parents=True, exist_ok=True)
+    if not license_target.exists():
+        with license_target.open("xb") as installed_license:
+            installed_license.write(license_path.read_bytes())
 
     for name, (path, target) in to_install.items():
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -174,6 +186,13 @@ def install(source, directory, link):
         print(f"Installed {name} at {target}")
     for name, path in reused.items():
         print(f"Using installed {name} at {path}")
+    paths = {name: str(reused[name] if name in reused else bundle[name][1])
+             for name in manifest["skills"]}
+    record = {"schema_version": 1, "lock": manifest, "paths": paths}
+    with tempfile.TemporaryDirectory(dir=upstream_root) as temporary:
+        new_resolution = Path(temporary) / resolution.name
+        new_resolution.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        new_resolution.replace(resolution)
 
 
 def main():

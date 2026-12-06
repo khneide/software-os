@@ -320,7 +320,7 @@ def ticket_report(state, ticket):
     }
 
 
-def write_handback(coordinator, plan_file, reviewer=None):
+def write_handback(coordinator, plan_file, reviewer=None, *, resume_entry=None):
     """Create a consistent handback while the scheduler or recovery holds its lock."""
     state = coordinator.state
     definition = coordinator.definition
@@ -364,7 +364,7 @@ def write_handback(coordinator, plan_file, reviewer=None):
             definition["base_sha"], verified_sha, "--",
         ] if verified_sha else None,
         "resume_command": [
-            sys.executable, str(Path(__file__).with_name("afk.py").resolve()), "resume",
+            sys.executable, resume_entry or str(Path(__file__).with_name("afk.py").resolve()), "resume",
             "--checkout", definition["checkout"], "--plan", str(Path(plan_file).resolve()),
             "--approval", state["approval_sha256"],
         ],

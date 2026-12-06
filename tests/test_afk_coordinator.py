@@ -215,6 +215,20 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(check["checks"][0]["exit_code"], 1)
             self.assertEqual(local_git(self.checkout, "rev-parse", attempt["candidate_ref"]), attempt["candidate_sha"])
 
+    def test_changed_approved_source_pauses_before_the_next_worker(self):
+        def edit_after_first_checks(worktree):
+            if worktree.name == "a-1-integrated-checks":
+                (self.checkout / "spec.md").write_text("Approved input replaced.\n")
+
+        self.adapter.after_checks = edit_after_first_checks
+        state = self.launch()
+        self.assertEqual(state["status"], "paused")
+        self.assertIn("Stale or mismatched approval", state["reason"])
+        self.assertEqual([entry[0] for entry in self.adapter.dispatches], ["a"])
+        self.assertEqual(state["tickets"]["a"]["status"], "verified")
+        self.assertEqual(state["tickets"]["b"]["attempts"], [])
+        self.assertEqual(state["tickets"]["c"]["attempts"], [])
+
     def test_intervening_git_write_is_preserved_when_compare_and_swap_fails(self):
         other = self.root / "other"
         create_worktree(self.checkout, other, self.base)

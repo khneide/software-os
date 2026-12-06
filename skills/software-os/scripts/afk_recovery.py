@@ -7,7 +7,8 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from afk import COMMIT_ID, PreflightError, resolve_definition, unique_fields, verify_approval
+from afk import COMMIT_ID, PreflightError, resolve_definition, resume_record, unique_fields, verify_approval
+from afk_bundle import require_running_release, verify
 from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, update_ref
 from afk_worker import CodexAdapter, WorkerError, local_git
 
@@ -287,20 +288,26 @@ class Recovery:
 
 def resume(checkout, plan_file, approval, adapter=None, *, finalize=None):
     """Reconcile and continue a previously approved run without issuing a new run ID."""
-    definition = resolve_definition(checkout, plan_file)
-    verify_approval(definition, approval)
+    state = resume_record(checkout, plan_file, approval)
+    definition = state["definition"]
     directory = Path(definition["run_dir"])
-    if not directory.is_dir():
-        raise CoordinationError(f"No run directory exists at {directory}.")
     for name in ("artifact_dir", "worktree_root"):
         path = Path(definition[name])
         if path.resolve() != path or not path.is_dir():
             raise CoordinationError(f"Missing approved run directory: {path}.")
 
     with run_lock(directory):
-        state = read_record(Path(definition["artifact_dir"]) / "run.json")
+        state = resume_record(checkout, plan_file, approval)
+        approved = state["definition"]
+        if approved["schema_version"] == 2:
+            verify(approved)
+            require_running_release(approved)
+        definition = resolve_definition(
+            checkout, plan_file, schema_version=approved["schema_version"], execution=approved.get("execution"),
+        )
+        verify_approval(definition, approval)
         validate_state(state, definition, approval)
-        coord = Coordinator(state, adapter)
+        coord = Coordinator(state, adapter, plan_file)
         try:
             Recovery(coord).run()
         except (CoordinationError, PreflightError, WorkerError, OSError) as error:

@@ -138,7 +138,8 @@ def run_location(checkout, value):
     directory = path.resolve()
     if directory != path:
         raise PreflightError(f"Use the canonical run directory: {directory}")
-    if paths_overlap(directory, Path(__file__).resolve().parents[1]):
+    skill = Path(__file__).resolve().parents[1]
+    if paths_overlap(directory, skill) and skill != directory / "execution/software-os":
         raise PreflightError("Run directory must be separate from the installed skill.")
     git_directories = [
         Path(git(checkout, "rev-parse", "--path-format=absolute", flag)).resolve()
@@ -392,9 +393,13 @@ def ci_configuration(value, checkout, run_dir):
     return {"receipt": str(receipt), "argv": argv}
 
 
-def resolve_definition(checkout, plan_file):
+def load_plan(plan_file):
+    return json.loads(Path(plan_file).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+
+
+def resolve_definition(checkout, plan_file, *, schema_version=2, execution=None):
     """Resolve an owner draft into the exact JSON definition presented for approval."""
-    plan = json.loads(Path(plan_file).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    plan = load_plan(plan_file)
     fields = PLAN_FIELDS | {"ci"} if isinstance(plan, dict) and "ci" in plan else PLAN_FIELDS
     require_fields(plan, fields, "Run plan")
     checkout = checkout_root(checkout, plan["checkout"])
@@ -415,7 +420,7 @@ def resolve_definition(checkout, plan_file):
     tickets = ticket_snapshots(checkout, plan["tickets"], spec)
     checks = check_commands(checkout, plan["base_sha"], plan["checks"])
     definition = {
-        "schema_version": 1,
+        "schema_version": schema_version,
         "checkout": str(checkout),
         "base_ref": base_ref,
         "base_sha": plan["base_sha"],
@@ -437,6 +442,12 @@ def resolve_definition(checkout, plan_file):
     }
     if "ci" in plan:
         definition["ci"] = ci_configuration(plan["ci"], checkout, run_dir)
+    if schema_version == 2:
+        from afk_bundle import capture
+
+        definition["execution"] = execution if execution is not None else capture(checkout)[0]
+    elif schema_version != 1:
+        raise PreflightError(f"Unsupported run definition schema {schema_version!r}.")
     return definition
 
 
@@ -461,18 +472,80 @@ def verify_approval(definition, approval):
         raise PreflightError("Stale or mismatched approval. Review the current run definition with the owner.")
 
 
+def planned_location(checkout, plan_file):
+    plan = load_plan(plan_file)
+    if not isinstance(plan, dict) or not {"checkout", "run_dir"} <= plan.keys():
+        raise PreflightError("The plan needs a checkout and run directory.")
+    checkout = checkout_root(checkout, plan["checkout"])
+    directory = run_location(checkout, plan["run_dir"])
+    return checkout, directory
+
+
+def resume_record(checkout, plan_file, approval):
+    """Authenticate the existing definition before trusting its reader or payload."""
+    checkout, directory = planned_location(checkout, plan_file)
+    if not directory.is_dir():
+        verify_approval(resolve_definition(checkout, plan_file), approval)
+        raise PreflightError(f"No run directory exists at {directory}.")
+    journal = directory / "artifacts/run.json"
+    if journal.resolve() != journal or not journal.is_file():
+        raise PreflightError(f"Expected a run record at {journal}.")
+    state = json.loads(journal.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    definition = state.get("definition") if isinstance(state, dict) else None
+    if not isinstance(definition, dict):
+        raise PreflightError(f"The journal lacks an approved definition at {journal}.")
+    verify_approval(definition, approval)
+    if state.get("approval_sha256") != approval:
+        raise PreflightError("The journal does not match the approved inputs. Review the run with its owner.")
+    schema = definition.get("schema_version")
+    if type(schema) is not int or schema not in (1, 2):
+        raise PreflightError(f"Unsupported run definition schema {schema!r}.")
+    if (definition.get("checkout") != str(checkout) or definition.get("run_dir") != str(directory)
+            or definition.get("artifact_dir") != str(directory / "artifacts")
+            or definition.get("worktree_root") != str(directory / "worktrees")):
+        raise PreflightError("The journal does not match the approved checkout or run location.")
+    if schema == 2 and not isinstance(definition.get("execution"), dict):
+        raise PreflightError("The approved definition lacks an execution bundle manifest.")
+    return state
+
+
 def execute(args):
     from functools import partial
+
+    from afk_bundle import RETAINED_ENTRY, verify
+
+    _, directory = planned_location(args.checkout, args.plan)
+    current = Path(__file__).resolve()
+    staged_launch = args.action == "launch" and current == directory / "execution" / RETAINED_ENTRY
+    if args.action == "launch" and not staged_launch:
+        from afk_coordinator import CoordinationError, stage_launch
+
+        try:
+            entry = stage_launch(args.checkout, args.plan, args.approval)
+        except CoordinationError as error:
+            raise PreflightError(str(error)) from error
+    else:
+        state = resume_record(args.checkout, args.plan, args.approval)
+        definition = state["definition"]
+        entry = verify(definition) if definition["schema_version"] == 2 else current
+    if entry != current:
+        os.environ["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(Path(__file__).absolute())
+        os.execv(sys.executable, [
+            sys.executable, "-E", "-S", "-B", str(entry), args.action,
+            "--checkout", args.checkout, "--plan", str(args.plan), "--approval", args.approval,
+        ])
 
     from afk_coordinator import CoordinationError, launch
     from afk_handback import write_handback
     from afk_recovery import resume
     from afk_worker import WorkerError
 
-    action = launch if args.action == "launch" else resume
+    action = partial(launch, staged=True) if staged_launch else resume
+    resume_entry = os.environ.get("SOFTWARE_OS_AFK_RESUME_ENTRY") if current.is_relative_to(directory) else None
     try:
         state = action(
-            args.checkout, args.plan, args.approval, finalize=partial(write_handback, plan_file=args.plan),
+            args.checkout, args.plan, args.approval,
+            finalize=partial(write_handback, plan_file=args.plan, resume_entry=resume_entry),
         )
     except (CoordinationError, WorkerError) as error:
         raise PreflightError(str(error)) from error

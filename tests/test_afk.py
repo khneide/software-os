@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -10,7 +11,6 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "skills" / "software-os"
 FIXTURES = ROOT / "docs" / "fixtures"
 BASE_SHA = "04ddd5d901c44c436d2c614ab8f49b1f75b7e275"
 
@@ -29,7 +29,12 @@ class AfkPreflightTests(unittest.TestCase):
         )
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), BASE_SHA)
         self.package = self.repo / ".agents/skills/software-os"
-        shutil.copytree(PACKAGE, self.package)
+        home = self.root / "home"
+        home.mkdir()
+        subprocess.run(
+            [sys.executable, ROOT / "scripts/install_codex.py"], cwd=self.repo, check=True, capture_output=True,
+            env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
+        )
         self.fixture = self.repo / ".scratch/v3-equipment"
         shutil.copytree(FIXTURES / "v3-equipment", self.fixture)
         self.run_dir = self.root / "run"
@@ -94,6 +99,15 @@ class AfkPreflightTests(unittest.TestCase):
         self.assertEqual(definition["worktree_root"], str(self.run_dir / "worktrees"))
         self.assertFalse(definition["permissions"]["remote_writes"])
         self.assertFalse(definition["permissions"]["deployments"])
+        self.assertEqual(definition["schema_version"], 2)
+        files = definition["execution"]["files"]
+        upstream = self.package.parent / "software-os-upstream"
+        for relative, source in (
+            ("software-os/scripts/afk.py", self.package / "scripts/afk.py"),
+            ("software-os/references/afk.md", self.package / "references/afk.md"),
+            ("upstream/tdd/SKILL.md", upstream / "tdd/SKILL.md"),
+        ):
+            self.assertEqual(files[relative]["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
         a, b, c = definition["tickets"]
         self.assertEqual([a["depends_on"], b["depends_on"], c["depends_on"]], [[], [a["id"]], []])
         for artifact in [definition["spec"], a, b, c]:
@@ -104,7 +118,7 @@ class AfkPreflightTests(unittest.TestCase):
 
     def test_v3_definition_and_digest_match_pre_import_approval(self):
         baseline = json.loads((FIXTURES / "v3-equipment-approval.json").read_text(encoding="utf-8"))
-        draft = self.invoke("prepare")
+        self.invoke("prepare")
         approval_fields = {
             "checkout": str(self.repo),
             "run_dir": str(self.run_dir),
@@ -113,10 +127,11 @@ class AfkPreflightTests(unittest.TestCase):
             "checks": [[shutil.which("sh"), "./ci/check.sh"]],
         }
         expected = {**baseline["definition"], **approval_fields}
-        self.assertEqual(draft["definition"], expected)
         afk = runpy.run_path(str(self.package / "scripts/afk.py"))
+        actual = afk["resolve_definition"](self.repo, self.plan_file, schema_version=1)
+        self.assertEqual(actual, expected)
         self.assertEqual(afk["definition_digest"](baseline["definition"]), baseline["approval_sha256"])
-        self.assertEqual(draft["approval_sha256"], afk["definition_digest"](expected))
+        self.assertEqual(afk["definition_digest"](actual), afk["definition_digest"](expected))
 
     def test_prepare_unchanged_upstream_output_and_recheck_source_bytes(self):
         _, blocked, _ = self.use_upstream_tickets()
@@ -303,9 +318,22 @@ class AfkPreflightTests(unittest.TestCase):
         self.run_dir.mkdir()
         self.git("branch", "--", "v3-pilot/integration")
         self.git("worktree", "add", "--quiet", "--detach", self.run_dir / "worktrees/attempt", BASE_SHA)
-        afk = runpy.run_path(str(self.package / "scripts/afk.py"))
-        resolved = afk["resolve_definition"](self.repo, self.plan_file)
-        self.assertEqual(resolved, draft["definition"])
-        afk["verify_approval"](resolved, draft["approval_sha256"])
-        with self.assertRaises(afk["PreflightError"]):
-            afk["prepare"](self.repo, self.plan_file)
+        program = """
+import json
+import sys
+import afk
+checkout, plan, approval = sys.argv[1:]
+definition = afk.resolve_definition(checkout, plan)
+afk.verify_approval(definition, approval)
+try:
+    afk.prepare(checkout, plan)
+except afk.PreflightError:
+    print(json.dumps(definition))
+else:
+    raise AssertionError("Prepare should still reject existing destinations")
+"""
+        resolved = subprocess.check_output(
+            [sys.executable, "-c", program, self.repo, self.plan_file, draft["approval_sha256"]],
+            cwd=self.package / "scripts",
+        )
+        self.assertEqual(json.loads(resolved), draft["definition"])

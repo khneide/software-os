@@ -43,7 +43,7 @@ Resolve the script relative to the installed skill entry. Run this command with 
 python3 "$skill_dir/scripts/afk.py" prepare --checkout "$checkout" --plan "$plan"
 ```
 
-The result contains the resolved definition and its `approval_sha256`. It includes pinned UTF-8 Markdown snapshots and their SHA-256 hashes, the dependency graph, and the exact check arguments. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the named inputs and prints its result.
+The result contains the resolved definition and its `approval_sha256`. New definitions use schema 2 and include pinned UTF-8 Markdown snapshots, the dependency graph, exact check arguments, and an execution manifest. The manifest identifies the upstream revision and hashes the Software OS procedure, adapter, and resolved upstream skill files. Use the project installer to record the pinned upstream paths, including any matching skills it reuses. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the named inputs and prints its result.
 
 ## Obtain and verify approval
 
@@ -54,7 +54,7 @@ python3 "$skill_dir/scripts/afk.py" preflight --checkout "$checkout" --plan "$pl
   --approval "$owner_approved_digest"
 ```
 
-Preflight resolves the definition again and verifies the approval. A change to the scope, current spec or ticket snapshots, or resolved commands requires reviewing the resulting definition again. Preparation and preflight only read the inputs.
+Preflight resolves the definition again and verifies the approval. Review a new definition if the scope, current spec or ticket snapshots, commands, or installed bundle changes before launch. Preparation and preflight only read the inputs.
 
 ## Launch or recover an approved run
 
@@ -65,7 +65,7 @@ python3 "$skill_dir/scripts/afk.py" launch --checkout "$checkout" --plan "$plan"
   --approval "$owner_approved_digest"
 ```
 
-The host probes the worker boundary before updating Git, then runs ready tickets one at a time in fresh Codex sessions. A dependent ticket starts after its prerequisite passes checks on the integration branch. The coordinator journals each candidate and the expected integration tip before advancing the approved ref. Independent tickets can proceed when a retryable failure exhausts its attempt allowance. A conflicting ref update or failed check at the integrated tip pauses integration for review.
+The host retains the approved files under `<run_dir>/execution/` and starts the verified adapter from that copy. It probes the worker boundary before updating Git, then runs ready tickets one at a time in fresh Codex sessions. A dependent ticket starts after its prerequisite passes checks on the integration branch. The coordinator journals each candidate and the expected integration tip before advancing the approved ref. Independent tickets can proceed when a retryable failure exhausts its attempt allowance. A conflicting ref update or failed check at the integrated tip pauses integration for review.
 
 After an interruption, use the same plan and approved digest from the authorized host.
 
@@ -74,7 +74,11 @@ python3 "$skill_dir/scripts/afk.py" resume --checkout "$checkout" --plan "$plan"
   --approval "$owner_approved_digest"
 ```
 
-Resume reconciles the journal with the actual refs and rechecks an integrated revision when verification is missing. It preserves interrupted attempt evidence and all existing candidate refs. If the run exceeds its original budget, a worker might still be active, or the ref history diverges, inspect the recorded reason and resolve it with the owner.
+Use the installed entry point to resume, including after replacing a copied install or changing a development link. It checks the owner digest against the journal, verifies the retained execution files, and selects that release to resolve the current inputs and reconcile Git. The original deadline, attempt allowances, and check arguments still apply. Schema-1 journals use the legacy reader and original digest.
+
+Keep an exact backup of `<run_dir>/execution/` with the journal. If the bundle is missing or altered, resume stops before dispatch. Restore the exact original bundle and executable bits at the same canonical path, then rerun the installed resume command with the original digest. If the original files cannot be restored, retain the journal and refs for inspection and agree a new run and approval. Restore changed spec or ticket inputs to their approved bytes before resuming.
+
+Resume rechecks an integrated revision when verification is missing and preserves interrupted attempt evidence and all existing candidate refs. If the run exceeds its original budget, a worker might still be active, or the ref history diverges, inspect the recorded reason and resolve it with the owner.
 
 ## Verify and hand back
 

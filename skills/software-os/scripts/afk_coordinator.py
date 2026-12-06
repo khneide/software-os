@@ -10,11 +10,14 @@ from uuid import uuid4
 from afk import (
     COMMIT_ID,
     PreflightError,
+    planned_location,
     require_base,
     require_fresh_destination,
     resolve_definition,
+    resume_record,
     verify_approval,
 )
+from afk_bundle import capture, require_running_release, retain, verify
 from afk_worker import SCRATCH, CodexAdapter, WorkerError, create_worktree, local_git, write_receipt
 
 
@@ -94,10 +97,11 @@ def update_ref(checkout, ref, sha, expected):
 
 
 class Coordinator:
-    def __init__(self, state, adapter):
+    def __init__(self, state, adapter, plan_file):
         self.state = state
         self.definition = state["definition"]
         self.adapter = adapter
+        self.plan_file = plan_file
         self.checkout = Path(self.definition["checkout"])
         self.artifacts = Path(self.definition["artifact_dir"])
         self.worktrees = Path(self.definition["worktree_root"])
@@ -193,6 +197,10 @@ class Coordinator:
         self.save()
 
     def run_ticket(self, ticket_id):
+        if self.definition["schema_version"] == 2:
+            verify(self.definition)
+            current = resolve_definition(self.checkout, self.plan_file, execution=self.definition["execution"])
+            verify_approval(current, self.state["approval_sha256"])
         ticket = self.state["tickets"][ticket_id]
         number = len(ticket["attempts"]) + 1
         if number > self.definition["limits"]["attempts_per_ticket"]:
@@ -332,23 +340,46 @@ class Coordinator:
         self.save()
 
 
-def launch(checkout, plan_file, approval, adapter=None, *, finalize=None):
-    """Launch approved scheduling and hand back the result under the same run lock."""
+def stage_launch(checkout, plan_file, approval):
+    """Publish the approved execution snapshot and an initial journal before dispatch."""
     definition = resolve_definition(checkout, plan_file)
     verify_approval(definition, approval)
     require_fresh_destination(definition)
-    if adapter is None:
-        adapter = CodexAdapter()
+    execution, files = capture(definition["checkout"])
+    if definition["execution"] != execution:
+        raise PreflightError("The execution bundle changed after approval. Prepare the run again.")
     directory = Path(definition["run_dir"])
     directory.mkdir(mode=0o700)
     sync_directory(directory.parent)
     with run_lock(directory):
-        coordinator = Coordinator(new_state(definition, approval), adapter)
+        retain(directory / "execution", files)
+        entry = verify(definition)
+        coordinator = Coordinator(new_state(definition, approval), None, plan_file)
         coordinator.artifacts.mkdir(mode=0o700)
         coordinator.worktrees.mkdir(mode=0o700)
         sync_directory(directory)
         coordinator.save()
+    return entry
+
+
+def launch(checkout, plan_file, approval, adapter=None, *, finalize=None, staged=False):
+    """Launch approved scheduling and hand back the result under the same run lock."""
+    if not staged:
+        stage_launch(checkout, plan_file, approval)
+    _, directory = planned_location(checkout, plan_file)
+    with run_lock(directory):
+        state = resume_record(checkout, plan_file, approval)
+        definition = state["definition"]
+        if definition["schema_version"] != 2 or state.get("status") != "initializing" or "launch_authority" in state:
+            raise CoordinationError("The run already started. Use resume with its approval.")
+        verify(definition)
+        require_running_release(definition)
+        current = resolve_definition(checkout, plan_file, execution=definition["execution"])
+        verify_approval(current, approval)
+        coordinator = Coordinator(state, adapter, plan_file)
         try:
+            if coordinator.adapter is None:
+                coordinator.adapter = CodexAdapter()
             coordinator.prove_worker_boundary()
             coordinator.initialize_integration()
         except (CoordinationError, PreflightError, WorkerError, OSError) as error:

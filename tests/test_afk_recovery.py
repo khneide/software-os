@@ -1,6 +1,9 @@
+import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -112,9 +115,10 @@ class RecoveryTests(unittest.TestCase):
     fail_checks = integration_tests.CoordinatorTests.fail_checks
     read_state = integration_tests.CoordinatorTests.read_state
 
-    def start(self, mode, approval=None):
+    def start(self, mode, approval=None, *, scripts=None):
         test_dir = str(Path(__file__).resolve().parent)
-        environment = {**os.environ, "PYTHONPATH": os.pathsep.join((str(integration_tests.SCRIPTS), test_dir))}
+        path = scripts if scripts is not None else integration_tests.SCRIPTS
+        environment = {**os.environ, "PYTHONPATH": os.pathsep.join((str(path), test_dir))}
         proc = subprocess.Popen(
             [sys.executable, "-c", CHILD, mode, self.checkout, self.plan_file,
              self.approval if approval is None else approval],
@@ -129,8 +133,8 @@ class RecoveryTests(unittest.TestCase):
             proc.kill()
         proc.communicate(timeout=5)
 
-    def invoke(self, mode, status=0, approval=None):
-        proc = self.start(mode, approval)
+    def invoke(self, mode, status=0, approval=None, *, scripts=None):
+        proc = self.start(mode, approval, scripts=scripts)
         stdout, stderr = proc.communicate(timeout=15)
         self.assertEqual(proc.returncode, status, stderr)
         if status == 0:
@@ -181,6 +185,164 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.moves(), commits)
         self.assertEqual(len(self.starts()), 3)
         self.assertEqual(local_git(self.checkout, "rev-parse", "refs/heads/main"), self.base)
+
+    def test_installed_upgrade_resumes_frozen_release_and_authenticates_it_before_dispatch(self):
+        source = integration_tests.SCRIPTS.parents[2]
+        home = self.root / "home"
+        home.mkdir()
+        subprocess.run(
+            [sys.executable, source / "scripts/install_codex.py"], cwd=self.checkout,
+            env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
+            check=True, capture_output=True,
+        )
+        scripts = self.checkout / ".agents/skills/software-os/scripts"
+        current = scripts / "afk.py"
+
+        def cli(action, *args, plan=None):
+            return subprocess.run(
+                [sys.executable, current, action, "--checkout", self.checkout,
+                 "--plan", self.plan_file if plan is None else plan, *args],
+                capture_output=True, text=True,
+            )
+
+        # Only the model and reviewer are substituted. The installed scheduler, archive
+        # selection, Git operations, and checks are the same as the public CLI.
+        worker = scripts / "afk_worker.py"
+        worker_source = worker.read_text()
+        worker.write_text(worker_source + "\n" + inspect.getsource(integration_tests.ScriptedAdapter) + """
+
+class ReleaseA(ScriptedAdapter):
+    def probe(self, worktree, scratch, artifacts, deadline):
+        write_receipt(artifacts / "sandbox.json", {"passed": True, "release": "A"})
+        return True
+
+CodexAdapter = ReleaseA
+""")
+        handback = scripts / "afk_handback.py"
+        handback.write_text(handback.read_text() + """
+
+class FixtureReviewer:
+    def review(self, coord, worktree, artifacts, revision):
+        artifacts.mkdir()
+        receipt = {"revision": revision, "passed": True, "thread_id": "release-A-review"}
+        write_receipt(artifacts / "review.json", receipt)
+        return receipt
+
+CodexReviewer = FixtureReviewer
+""")
+        prepared = cli("prepare")
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        a = json.loads(prepared.stdout)
+        self.approval = a["approval_sha256"]
+        self.invoke("after-integration", -signal.SIGKILL, scripts=scripts)
+        interrupted = self.read_state()
+        a_commit, = self.moves()
+        self.assertEqual(interrupted["definition"], a["definition"])
+        self.assertEqual(interrupted["tickets"]["a"]["attempts"][0]["phase"], "pending_integration")
+
+        # Replace the installed A directory and remove its live contents.
+        prior = self.root / "prior-install"
+        scripts.parent.rename(prior)
+        shutil.copytree(prior, scripts.parent, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.rmtree(prior)
+        worker.write_text(worker_source + """
+
+class ReleaseB:
+    def probe(self, worktree, scratch, artifacts, deadline):
+        write_receipt(artifacts / "sandbox.json", {"passed": False, "release": "B"})
+        return False
+
+CodexAdapter = ReleaseB
+""")
+        upstream = scripts.parents[1] / "software-os-upstream"
+        tdd = upstream / "tdd"
+        notes = tdd / "tests.md"
+        notes.write_text(notes.read_text() + "\nRelease B fixture guidance.\n")
+        resolution = upstream / "software-os-resolution.json"
+        record = json.loads(resolution.read_text())
+        checksums = {path.relative_to(tdd).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                     for path in tdd.rglob("*") if path.is_file()}
+        record["lock"]["skills"]["tdd"]["sha256"] = hashlib.sha256(
+            json.dumps(checksums, sort_keys=True).encode()
+        ).hexdigest()
+        record["lock"]["revision"] = "b" * 40
+        resolution.write_text(json.dumps(record))
+
+        new_plan = json.loads(self.plan_file.read_text())
+        new_plan.update(run_dir=str(self.root / "new-run"), integration_ref="refs/heads/new/integration",
+                        ticket_ref_prefix="refs/heads/new/tickets")
+        new_plan_file = self.root / "new-plan.json"
+        new_plan_file.write_text(json.dumps(new_plan))
+        prepared = cli("prepare", plan=new_plan_file)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        b = json.loads(prepared.stdout)
+        self.assertNotEqual(a["definition"]["execution"], b["definition"]["execution"])
+        self.assertEqual(b["definition"]["execution"]["upstream_revision"], "b" * 40)
+        b_approval = ("--approval", b["approval_sha256"])
+        self.assertEqual(cli("preflight", *b_approval, plan=new_plan_file).returncode, 0)
+        launched = cli("launch", *b_approval, plan=new_plan_file)
+        self.assertEqual(launched.returncode, 1, launched.stderr)
+        self.assertEqual(json.loads(launched.stdout)["status"], "paused")
+        b_run = json.loads((self.root / "new-run/artifacts/run.json").read_text())
+        self.assertEqual(b_run["definition"], b["definition"])
+        self.assertEqual(b_run["approval_sha256"], b["approval_sha256"])
+        self.assertEqual(json.loads(Path(b_run["launch_authority"]["receipt"]).read_text())["release"], "B")
+
+        approval = ("--approval", self.approval)
+        directory = self.run_dir / "execution"
+        copy = self.root / "temporarily-unavailable"
+        directory.rename(copy)
+        refused = cli("resume", *approval)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("Cannot read the approved execution bundle", refused.stderr)
+        copy.rename(directory)
+
+        entry = directory / "software-os/scripts/afk.py"
+        entry_bytes = entry.read_bytes()
+        entry.chmod(0o600)
+        executed = self.root / "executed-tampered-entry"
+        entry.write_text(f"from pathlib import Path\nPath({str(executed)!r}).touch()\n" + entry_bytes.decode())
+        refused = cli("resume", *approval)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("approved execution bundle changed", refused.stderr)
+        self.assertFalse(executed.exists())
+        entry.write_bytes(entry_bytes)
+        entry.chmod(0o400)
+
+        spec = self.checkout / "spec.md"
+        original = spec.read_bytes()
+        spec.write_bytes(original + b"Changed after approval.\n")
+        refused = cli("resume", *approval)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("Stale or mismatched approval", refused.stderr)
+        spec.write_bytes(original)
+        self.assertEqual(self.read_state(), interrupted)
+        self.assertEqual(self.moves(), [a_commit])
+        self.assertEqual(self.starts(), [["a", 1, self.base]])
+
+        accepted = cli("resume", *approval)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        handback = json.loads(accepted.stdout)
+        done = self.read_state()
+        self.assertEqual(handback["status"], "verified")
+        self.assertEqual(done["definition"], a["definition"])
+        self.assertNotIn(b"Release B fixture guidance.", (directory / "upstream/tdd/tests.md").read_bytes())
+        self.assertEqual(done["approval_sha256"], self.approval)
+        self.assertEqual(done["run_id"], interrupted["run_id"])
+        self.assertEqual(done["tickets"]["a"]["accepted_commit"], a_commit)
+        self.assertEqual(done["tickets"]["a"]["attempts"][0]["integrated_checks"]["revision"], a_commit)
+        self.assertEqual([len(ticket["attempts"]) for ticket in done["tickets"].values()], [1, 1, 1])
+        probe = Path(done["resume_authority"][0]["receipt"])
+        self.assertEqual(json.loads(probe.read_text())["release"], "A")
+        report = json.loads(Path(handback["handback"]).read_text())
+        self.assertEqual(report["resume_command"][1], str(current))
+        self.assertFalse(any(directory.rglob("__pycache__")))
+        refs = self.moves()
+        repeated = cli("resume", *approval)
+        self.assertEqual(repeated.returncode, 0, repeated.stderr)
+        self.assertEqual(json.loads(repeated.stdout), handback)
+        self.assertEqual(self.read_state(), done)
+        self.assertEqual(self.moves(), refs)
 
     def test_concurrent_resume_cannot_acquire_run_lock(self):
         self.invoke("after-integration", -signal.SIGKILL)

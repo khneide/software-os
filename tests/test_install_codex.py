@@ -77,6 +77,20 @@ class InstallCodexTests(unittest.TestCase):
         self.assertFalse((self.skills / "software-os").exists())
         self.assertTrue((self.upstream / "domain-modeling").is_symlink())
         self.assertTrue((self.upstream / "domain-modeling" / "ADR-FORMAT.md").is_file())
+        resolved = json.loads((self.upstream / "software-os-resolution.json").read_text())
+        self.assertEqual(resolved["lock"], LOCK)
+        self.assertEqual(resolved["paths"]["tdd"], str(matching))
+
+    def test_preserves_an_occupied_resolution_path(self):
+        self.upstream.mkdir(parents=True)
+        path = self.upstream / "software-os-resolution.json"
+        path.write_text('{"owner": "project"}\n')
+        result = self.install()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(str(path), result.stderr)
+        self.assertEqual(path.read_text(), '{"owner": "project"}\n')
+        self.assertEqual(list(self.upstream.iterdir()), [path])
+        self.assertFalse((self.skills / "software-os").exists())
 
     def test_conflicting_nested_install_reports_exact_path_and_preserves_files(self):
         existing = self.copy_upstream("tdd", self.launch / ".agents" / "skills" / "other-tdd")
