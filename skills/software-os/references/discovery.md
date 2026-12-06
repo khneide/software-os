@@ -2,7 +2,7 @@
 
 Use the project's authoritative docs, tracker, domain terms, and relevant implementation to resolve what the available evidence already answers. For an unclear routine change, ask the smallest question that resolves the next consequential uncertainty. Once scoped, return to [interactive routing](../SKILL.md#interactive-development).
 
-For intake and published planning artifacts, use the configured tracker and role mapping in the project's instructions. If the project has no tracker configuration and the requested operation needs one, run the installed `setup-matt-pocock-skills` with the owner to settle the backend and scaffold the agreed settings. Software OS enrollment controls the default workflow and is a separate choice.
+For intake and published planning artifacts, use the configured tracker and role mapping in the project's instructions. If configuration is needed, open the installed `setup-matt-pocock-skills` and use its exploration and owner discussion to settle the backend. For GitHub feature planning, confirm the explicit `OWNER/REPO` and follow the [scoped setup](#publish-planning-artifacts-to-github) before contacting the tracker. Use the installed setup procedure for other backends. Software OS enrollment controls the default workflow and is a separate choice.
 
 ## Intake
 
@@ -24,6 +24,48 @@ Choose the first missing stage needed for the requested outcome. Use an existing
 | Break down | Authoritative spec and agreed testing decisions | Use `to-tickets` to propose slices and blockers. Get the owner's agreement on the breakdown, acceptance criteria and dependencies before publishing. | Tickets in the configured tracker linked from or to the spec, or a requested draft. Check the published tickets cover the spec, each blocker resolves and the initially ready set follows the graph. Pass the spec, ticket references and test seam to [supervised delivery](delivery.md) when the owner requested delivery. For planning alone, return those references. |
 
 For Markdown trackers using the upstream local convention, use the pinned `to-tickets` file's `<local-ticket-template>` as written. Check the numbered `# NN: Title` line, inline blocker and status fields, and the unheaded acceptance checklist before handing off. In the local blocker field, prefer bare ticket numbers such as `01`. Exact titles also work when unambiguous. Separate multiple references with commas and put navigation links outside the field. These fields let supervised and unattended delivery read the same backlog.
+
+### Publish planning artifacts to GitHub
+
+For a GitHub tracker, resolve the explicit configured GitHub.com repository and [select a connection](github.md). Show the repository and verified login. Use the installed adapter for planning issue reads and publication. A GitHub issue URL used as a source fixes its repository for that read. Confirm the publication target separately when it differs. Use the same connection for each page, issue write, label and relationship request within an operation. Use the configured tracker procedure for other backends.
+
+For first-time GitHub tracker configuration, follow the pinned setup stage for local guidance and record the confirmed `OWNER/REPO` in `docs/agents/issue-tracker.md`. Use the connection helper's `verify` with that repository and the selected connection for the setup access check. If the repository lacks labels agreed for the setup, get the owner's approval for their names and repository, then guide the owner through creating them on that repository's Issues labels page while signed in as the intended account. Resume planning after setup. The publication adapter checks the mapped ready label before creating any issues.
+
+Resolve `skill_dir` relative to the installed Software OS entry. Set `repo` to the source `OWNER/REPO`, `issue_number` to the issue number, and `connection` to the selected reference. For a GitHub input to `to-spec` or `to-tickets`, read its full issue body and comments through the adapter.
+
+```sh
+python3 "$skill_dir/scripts/github_publish.py" read \
+  --repo "$repo" --issue "$issue_number" --connection "$connection"
+```
+
+Use the pinned upstream skills to author the content and hold their owner reviews. Give them the captured issue as context and keep the draft in the conversation or a local file until the owner approves publishing. Make planning tracker requests through the scoped adapter or connection helper. Carry out the pinned authoring instructions in the current conversation if the host cannot invoke the stage with publication deferred.
+
+Save the exact draft as UTF-8 JSON. For `to-spec`, wrap the authored title and full Markdown body as `{"spec":{"title":"...","body":"..."}}`. For `to-tickets`, supply the parent issue number if there is a GitHub spec, the relationship mode and the ticket drafts.
+
+```json
+{
+  "parent": 42,
+  "relationships": "native",
+  "tickets": [
+    {"key": "count", "title": "Count equipment loans", "body": "...", "blocked_by": []},
+    {"key": "overdue", "title": "Count overdue loans", "body": "...", "blocked_by": ["count"]}
+  ]
+}
+```
+
+Each `blocked_by` uses unique draft ticket keys or existing issue numbers in the target repository. Native relationships are the default. For a project explicitly using text relationships, set `"relationships": "text"`. Supply ticket bodies without duplicate parent or blocker declarations so the adapter can render those relationships from the approved graph.
+
+Show the owner the exact spec or ticket content, target repository, verified login and connection, mapped ready label, parent and blocker graph. Explain that publication requires Issues write access and wait for explicit permission to publish that draft. If a session-only token must be entered privately, confirm the intended login and give the owner the exact approved command to run in their private terminal. The adapter verifies that login before contacting the tracker.
+
+After approval, set `repo` to the approved target, `login` and `connection` to the approved values, `ready_label` to the mapped label, and `draft` to the approved file path. For an explicitly approved unlabelled publication use `--no-ready-label` in place of `--ready-label`. Carry forward `--ignore-environment` only when the owner chose to ignore inherited tokens.
+
+```sh
+python3 "$skill_dir/scripts/github_publish.py" publish \
+  --repo "$repo" --draft "$draft" --expected-login "$login" \
+  --connection "$connection" --ready-label "$ready_label" --approved
+```
+
+Return the verified issue URLs and authors from the receipt. Check the published content and the approved relationships and label before handing off. If an attempt reports partial writes, reconcile the confirmed issue URLs and current tracker state with the draft before asking the owner to approve a recovery action.
 
 ### Run an installed upstream stage
 

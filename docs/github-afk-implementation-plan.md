@@ -22,8 +22,8 @@ These are verification examples. Ticket type labels are optional context. The sa
 
 | Step | What the developer does | What they get |
 | --- | --- | --- |
-| 1. Write the spec | In the target checkout, run `$to-spec` once the idea is settled. Confirm how the feature should be tested. The skill writes the spec to the configured tracker. | A spec issue, for example `acme/equipment#42`. |
-| 2. Create tickets | Run `$to-tickets https://github.com/acme/equipment/issues/42`. Review the split and blockers, then authorize publication. | Ready-labeled tickets. In this example, #43 and #45 can start independently. #44 needs #43. |
+| 1. Write the spec | In the target checkout, ask `$software-os Draft a spec for our agreed feature and show me what will be published to the configured GitHub tracker.` Review the test approach and authorize publication. Software OS uses pinned `to-spec` to author the draft. | A spec issue, for example `acme/equipment#42`. |
+| 2. Create tickets | Ask `$software-os Break down https://github.com/acme/equipment/issues/42 into implementation tickets and show me what will be published.` Review the split and blockers, then authorize publication. Software OS uses pinned `to-tickets` for the breakdown. | Ready-labeled tickets. In this example, #43 and #45 can start independently. #44 needs #43. |
 | 3. Prepare locally | Ask `$software-os Prepare a local AFK run for https://github.com/acme/equipment/issues/42 with tickets #43, #44 and #45. Show me the definition and digest.` Start here if the backlog already exists. | Source links, acceptance criteria, blocker graph, base commit, checks, local destinations, limits, the complete definition and its approval digest. |
 | 4. Launch | After reviewing the definition, reply `I approve <exact SHA-256>. Launch this run.` | The local runner starts one eligible ticket at a time. #44 becomes runnable once #43 passes integration checks. |
 | 5. Inspect or resume | Open the reported handback or ask `$software-os Resume the same run with my approved digest <SHA-256>.` | Ticket outcomes, exact integration SHA, checks and independent review. Publishing the branch or closing tickets is a separate developer action. |
@@ -48,9 +48,9 @@ Verify the login and access to the requested repository, show both to the develo
 Check for `gh` when the developer requests a live GitHub import. Local Markdown runs, resume from a saved snapshot, and tests with a fake `gh` can proceed without an installed GitHub CLI.
 
 - If `gh` is missing, show the exact install command for the developer’s platform and ask permission to run it. On approval, install it and verify that `gh --version` succeeds. If the developer declines, stop the import.
-- If sign-in is needed, guide the developer through `gh auth login --hostname github.com` in their terminal. Slice 5 extends this step with the [guided choice of login or token](#working-across-company-and-personal-repositories-slice-5). After setup, verify read access to the requested issues and continue the original import. If access fails, identify the repository and the failed read.
+- If sign-in is needed, guide the developer through CLI login or private token setup. After setup, verify read access to the requested issues and continue the original import. If access fails, identify the repository and the failed read. [Installed GitHub connection procedure](../skills/software-os/references/github.md)
 
-The interactive Software OS procedure handles setup and permission. Direct importer calls return an actionable setup error so scripts and unattended calls never wait on a prompt.
+The interactive Software OS procedure handles setup and permission. Direct importer calls return an actionable setup error unless the owner explicitly selects private terminal entry with `--connection prompt`.
 
 ### Import command
 
@@ -131,6 +131,8 @@ Before import and after each handback, collect the same GitHub evidence with `gh
 For each case, retain the source repository and issue IDs and URLs, authoritative acceptance links, importer snapshot paths, exact approved definition and digest, run ID, base and integration SHAs, dispatch and acceptance order, check commands with outcomes, and independent review at the verified SHA. Reconcile `artifacts/run.json`, `artifacts/handback.json`, and `artifacts/handback.md` with the local Git refs and check and review receipts. Each standalone handback should link one issue with one outcome. The feature handback should link the spec and all three ticket outcomes. Run the unit suite and offline SOP checks above and record their results with the live evidence.
 
 ### Slice 5 handoff
+
+Use the [Slice 5 evaluation runbook](github-afk-slice-5-evaluation.md) to repeat the copied-install checks and record live acceptance evidence.
 
 Use the verified bug, refactor, and feature cases as the live regression baseline. Preserve checkout-local approval, read-only import, and offline dispatch from the approved snapshot as credential selection changes. [Verified baseline and follow-up discussion](github-afk-slice-4-evaluation.md#slice-5-handoff)
 

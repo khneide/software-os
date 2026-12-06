@@ -21,6 +21,10 @@ If the helper reports edited or ambiguous instructions, show the affected text t
 
 Read [AFK implementation](references/afk.md) only when the owner explicitly invokes Software OS and requests AFK or unattended implementation. Use local Markdown, one GitHub issue, or a GitHub spec with explicitly selected child tickets. Follow the [GitHub import procedure](references/afk.md#import-github-issues) for a new GitHub-backed run. Launch or resume requires the owner's explicit approval of the exact run digest.
 
+## GitHub connections
+
+For a new GitHub-backed AFK run, GitHub feature planning, or a request to inspect or change a repository's connection, use [GitHub connections](references/github.md). Guide any needed setup in the current conversation and continue the original task after verifying the login and repository access.
+
 ## Interactive development
 
 Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The session's working directory may be a launch location for work elsewhere. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
