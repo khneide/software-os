@@ -1,6 +1,6 @@
 # Implementation plan for Software OS procedures and upstream skills
 
-**Status: implementation-ready.** The owner approved the recommendations and clarified that Software OS owns the standard operating procedures (SOPs). Implementation starts with item 1A in a future session. Baseline: Software OS `3360af5`, Matt Pocock’s skills 1.3.2 at `f72828b1963140a33111a18bb3c4c64ebac305bc`, and ICM conventions at `02ba5d85c7871b75c7c702a2d8da6524723d53d4`. [Dependency audit and trial results](upstream-dependency-audit.md) · [Design principles](../SOFTWARE-OS.md#4-architectural-tenets)
+The owner approved the recommendations and clarified that Software OS owns the standard operating procedures (SOPs). The progress table records the current implementation state. The baseline is Software OS `3360af5`, Matt Pocock’s skills 1.3.2 at `f72828b1963140a33111a18bb3c4c64ebac305bc`, and ICM conventions at `02ba5d85c7871b75c7c702a2d8da6524723d53d4`. [Dependency audit and trial results](upstream-dependency-audit.md) · [Design principles](../SOFTWARE-OS.md#4-architectural-tenets)
 
 **Release outcome.** A user can ask Software OS to deliver a feature and follow one procedure from the current state of the project through verified delivery. A settled spec enters at ticketing. An approved backlog enters at implementation. Matt’s unmodified skills perform the engineering steps. Software OS owns their sequence, project permissions, the choice of execution mode, and the evidence that lets someone continue. The same local spec and tickets work with supervised `implement-spec` and explicitly approved bounded AFK.
 
@@ -10,11 +10,11 @@ This table is the implementation tracker. On starting a row, mark it **Active**.
 
 | Item | Independently verifiable outcome | Depends on | Status | Commit / verification evidence |
 | --- | --- | --- | --- | --- |
-| 1A | AFK can prepare Matt’s unchanged local tickets | — | Ready | — |
-| 1B | One upstream revision installs and resolves reliably in Codex | — | Ready | — |
-| 2A | The installed entry runs the planning SOP through a real backlog | 1B | Pending | — |
+| 1A | AFK can prepare Matt’s unchanged local tickets | — | Done | `5e15567`. Public `prepare` verified the same graph in both formats, and the pre-import V3 definition and digest replayed exactly. [Audit fixture](fixtures/upstream-equipment/README.md) · [Preflight tests](../tests/test_afk.py) |
+| 1B | One upstream revision installs and resolves reliably in Codex | — | Done | `39c6ab2`. Codex CLI `0.174.0` found all 20 local skills exactly once after an archived-source install. A fresh `$tdd` turn read the installed `mocking.md`. The 19 upstream directories and license matched the pin. Matching, conflicting, duplicate and linked installations passed their checks. [Upstream lock](../vendor/mattpocock-skills.lock.json) · [Installer tests](../tests/test_install_codex.py) |
+| 2A | The installed entry runs the planning SOP through a real backlog | 1B | Ready | Start from a fresh installation using the 1B bundle. |
 | 2B | One feature request reaches a verified revision through the supervised SOP | 2A | Pending | — |
-| 3A | Approved AFK runs retain their executable and skill versions across upgrades | 1A, 1B | Pending | — |
+| 3A | Approved AFK runs retain their executable and skill versions across upgrades | 1A, 1B | Ready | — |
 | 3B | Bounded AFK delivers the identical upstream backlog | 2B, 3A | Pending | — |
 | 4A | Routine changes use the applicable upstream skills | 2B | Pending | — |
 | 4B | Greenfield bootstrap hands off to the shared SOPs | 2A, 4A | Pending | — |
@@ -115,4 +115,4 @@ For each migrated handoff, give a fresh session the stage contract and only its 
 
 **Release acceptance.** Replay the 2B single-request delivery pilot on the release installation and confirm zero owner prompts to select a skill or restart the procedure. Verify entry from an existing artifact separately. Both modes accept the same unchanged local backlog. Earlier enrollment, V2 bootstrap/CI and schema-1 recovery still work. Another maintainer can replay the individual handoffs, change one stage, test the parent SOP, and roll back the dependency. Include the AFK component decisions and their evidence before marking the release complete.
 
-**Scope for later decisions.** The first release targets Codex and the local Markdown bridge already exercised in the audit. Supervised SOPs may use a project’s configured hosted tracker within its existing authority. Add a read-only GitHub or GitLab AFK importer when a project needs one, using stable issue IDs, brief comments, native blocker relationships, source versions and round-trip tests on that backend. Keep AFK concurrency and additional harnesses separate from this migration. The current plan calls for one tracked document and zero implementation work at handoff.
+**Scope for later decisions.** The first release targets Codex and the local Markdown bridge already exercised in the audit. Supervised SOPs may use a project’s configured hosted tracker within its existing authority. Add a read-only GitHub or GitLab AFK importer when a project needs one, using stable issue IDs, brief comments, native blocker relationships, source versions and round-trip tests on that backend. Keep AFK concurrency and additional harnesses separate from this migration.
