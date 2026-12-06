@@ -18,6 +18,8 @@ To develop against the checkout, run the same command with `--link`. This links 
 
 To update a copied installation, move the installer-created copies to a backup location outside Codex’s skill search paths. Rerun the installer from the updated checkout and start a fresh Codex session. Refresh enrollment separately if the managed instructions need an update.
 
+Maintainers can compare an upstream candidate with the current pin, test it in a disposable checkout, and restore the previous package if necessary. [Upstream upgrade and rollback workflow](docs/sop-upstream-upgrade.md)
+
 ## Use Software OS
 
 Open a fresh Codex session in the target repository and start a request with `$software-os`.

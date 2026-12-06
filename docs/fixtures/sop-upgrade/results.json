@@ -1,0 +1,20 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "supervised / public_cli / 1 / exit_code": 0,
+    "supervised / public_cli / 2 / exit_code": 0,
+    "supervised / public_cli / 3 / exit_code": 0,
+    "supervised / public_cli / 4 / exit_code": 0,
+    "supervised / public_cli / 5 / exit_code": 0,
+    "supervised / public_cli / 6 / exit_code": 0,
+    "supervised / public_cli / 7 / exit_code": 0,
+    "supervised / public_cli / 8 / exit_code": 0,
+    "supervised / public_cli / 9 / exit_code": 2,
+    "supervised / public_cli / 10 / exit_code": 0,
+    "supervised / public_cli / 11 / exit_code": 0,
+    "supervised / public_cli / 12 / exit_code": 0,
+    "bounded_tests / tests_passed": 52,
+    "rollback / status": "verified"
+  }
+}

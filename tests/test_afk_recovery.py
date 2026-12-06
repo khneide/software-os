@@ -102,7 +102,14 @@ coordinator.update_ref = update_with_break
 if mode == 'resume-expired':
     current_time = time.time()
     time.time = lambda: current_time + 61
-if mode.startswith('resume'):
+if mode == 'resume-final':
+    from functools import partial
+    from afk_handback import write_handback
+    from test_afk_handback import RecordingReviewer
+
+    finalize = partial(write_handback, plan_file=plan, reviewer=RecordingReviewer())
+    state = resume(checkout, plan, approval, Adapter(), finalize=finalize)
+elif mode.startswith('resume'):
     state = resume(checkout, plan, approval, Adapter())
 else:
     state = coordinator.launch(checkout, plan, approval, Adapter())

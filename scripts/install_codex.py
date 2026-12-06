@@ -48,8 +48,11 @@ def skill_directories(directory, ancestors=()):
 
 
 def skill_name(directory):
-    document = directory / "SKILL.md"
-    lines = document.read_text(encoding="utf-8", errors="replace").splitlines()
+    return skill_document_name((directory / "SKILL.md").read_bytes())
+
+
+def skill_document_name(content):
+    lines = content.decode("utf-8", errors="replace").splitlines()
     if lines and lines[0] == "---":
         for line in lines[1:]:
             if line == "---":
