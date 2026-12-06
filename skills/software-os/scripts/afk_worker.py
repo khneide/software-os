@@ -12,12 +12,19 @@ import sys
 import tempfile
 import time
 
-from afk import COMMIT_ID, HEADING, PreflightError, definition_digest, git, offline_environment, require_base
+from afk import (
+    COMMIT_ID, HEADING, PreflightError, definition_digest, git, offline_environment,
+    require_base, require_fields, unique_fields,
+)
 
 
 PROFILE = "software-os-afk"
 SCRATCH = ".software-os-scratch"
 DENIAL = re.compile(r"operation not permitted|permission denied|sandbox (?:policy|deni|violation)", re.I)
+WORKER_DECISION_PROPERTIES = {
+    "outcome": {"type": "string", "enum": ["completed", "blocked"]},
+    "reason": {"type": "string"},
+}
 PROCESS_GUARD = """
 import os
 import signal
@@ -78,6 +85,21 @@ def write_receipt(path, receipt):
                 os.close(directory)
         finally:
             temporary.unlink(missing_ok=True)
+
+
+def read_worker_decision(path):
+    try:
+        decision = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except FileNotFoundError as error:
+        raise WorkerError("The worker did not provide a final decision.") from error
+    except (OSError, ValueError, PreflightError) as error:
+        raise WorkerError(f"Could not read the worker's final decision: {error}") from error
+    require_fields(decision, WORKER_DECISION_PROPERTIES.keys(), "Worker decision")
+    if (decision["outcome"] not in WORKER_DECISION_PROPERTIES["outcome"]["enum"]
+            or not isinstance(decision["reason"], str)
+            or (decision["outcome"] == "blocked" and not decision["reason"].strip())):
+        raise WorkerError("The worker decision needs a valid outcome and a nonblank reason when blocked.")
+    return decision
 
 
 def local_git(checkout, *arguments):
@@ -157,7 +179,10 @@ def assignment(definition, attempt):
         "the documented behavior directly. Keep temporary output in the assigned scratch "
         "directory. Git metadata, other directories, network calls, and external side effects are outside the "
         "assignment. Stop and report a blocker if a required action is denied or the scope is ambiguous. "
-        "Report the edited files and checks actually run.\n\n" + json.dumps(inputs, ensure_ascii=True, indent=2)
+        "Return a JSON decision with outcome and reason. Use completed only when the ticket is fully "
+        "implemented and verified. In the reason, report the edited files and checks actually run. "
+        "Use blocked with a nonblank reason when you need owner input or cannot finish, even if you "
+        "already edited files.\n\n" + json.dumps(inputs, ensure_ascii=True, indent=2)
     )
 
 
@@ -384,8 +409,16 @@ class CodexAdapter:
             return
         metadata = attempt.worktree / ".git"
         original = metadata.read_bytes()
-        argv = self.worker_argv(attempt.worktree, attempt.scratch)
-        receipt.update(argv=argv, status="running", started_at=time.time())
+        schema = attempt.artifacts / "worker-output-schema.json"
+        answer = attempt.artifacts / "worker-answer.json"
+        write_receipt(schema, {
+            "type": "object", "additionalProperties": False,
+            "required": sorted(WORKER_DECISION_PROPERTIES), "properties": WORKER_DECISION_PROPERTIES,
+        })
+        argv = self.worker_argv(attempt.worktree, attempt.scratch)[:-1] + [
+            "--output-schema", str(schema), "--output-last-message", str(answer), "-",
+        ]
+        receipt.update(argv=argv, answer=str(answer), status="running", started_at=time.time())
 
         def started(pid):
             receipt["pid"] = pid
@@ -408,7 +441,12 @@ class CodexAdapter:
         elif outcome["exit_code"] or not receipt["thread_id"] or not receipt["turn_completed"]:
             receipt.update(status="failed", reason="Native Codex did not complete one identifiable fresh turn.")
         else:
-            self.capture_candidate(attempt, receipt)
+            decision = read_worker_decision(answer)
+            receipt["decision"] = decision
+            if decision["outcome"] == "blocked":
+                receipt.update(status="blocked", reason=decision["reason"])
+            else:
+                self.capture_candidate(attempt, receipt)
 
     def capture_candidate(self, attempt, receipt):
         if local_git(attempt.worktree, "rev-parse", "HEAD") != attempt.base:

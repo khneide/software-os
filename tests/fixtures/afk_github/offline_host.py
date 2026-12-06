@@ -70,10 +70,15 @@ def codex(arguments):
         return sandbox(arguments, worktree)
     assert arguments[0] == "exec"
     assignment = json.loads(sys.stdin.read().split("\n\n", 1)[1])
-    if "--output-last-message" in arguments:
-        review(arguments, assignment)
-    else:
+    if "ticket" in assignment:
         implement(worktree, assignment)
+        schema = Path(arguments[arguments.index("--output-schema") + 1])
+        assert set(json.loads(schema.read_text(encoding="utf-8"))["required"]) == {"outcome", "reason"}
+        answer = Path(arguments[arguments.index("--output-last-message") + 1])
+        answer.write_text(json.dumps({"outcome": "completed", "reason": "Applied the ticket fixture."}),
+                          encoding="utf-8")
+    else:
+        review(arguments, assignment)
     event("turn.completed")
     return 0
 

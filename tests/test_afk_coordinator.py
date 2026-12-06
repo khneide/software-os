@@ -5,14 +5,16 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "software-os" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import afk
 import afk_coordinator as coordinator
-from afk_worker import create_worktree, local_git, write_receipt
+from afk_handback import write_handback
+from afk_recovery import resume
+from afk_worker import CodexAdapter, create_worktree, local_git, write_receipt
 
 
 REPO_CHECK = r"""
@@ -214,6 +216,82 @@ class CoordinatorTests(unittest.TestCase):
             self.assertFalse(check["passed"])
             self.assertEqual(check["checks"][0]["exit_code"], 1)
             self.assertEqual(local_git(self.checkout, "rev-parse", attempt["candidate_ref"]), attempt["candidate_sha"])
+
+    def test_worker_blocker_preserves_edits_and_allows_independent_work(self):
+        self.verify_worker_blocker(interrupted=False)
+
+    def test_resume_uses_durable_worker_blocker_before_journal_update(self):
+        self.verify_worker_blocker(interrupted=True)
+
+    def verify_worker_blocker(self, *, interrupted):
+        reason = "Owner input is required to finish A."
+        worker = textwrap.dedent(f"""\
+            import json
+            from pathlib import Path
+            import sys
+
+            name = Path.cwd().name
+            if name == "a-1":
+                Path("feature.txt").write_text("base\\npartial edit\\n")
+                decision = {{"outcome": "blocked", "reason": {reason!r}}}
+            elif name == "c-1":
+                Path("independent.md").write_text("c\\n")
+                decision = {{"outcome": "completed", "reason": "Added independent documentation."}}
+            else:
+                raise AssertionError(name)
+            answer = Path(sys.argv[sys.argv.index("--output-last-message") + 1])
+            answer.write_text(json.dumps(decision), encoding="utf-8")
+            print(json.dumps({{"type": "thread.started", "thread_id": name}}))
+            print(json.dumps({{"type": "turn.completed"}}))
+            """)
+        with patch("afk_worker.shutil.which", return_value="/usr/bin/codex"):
+            adapter = CodexAdapter()
+        run_ticket = adapter.run_ticket
+
+        def dispatch(definition, ticket_id, attempt, base, deadline):
+            receipt = run_ticket(definition, ticket_id, attempt, base, deadline)
+            if interrupted and ticket_id == "a":
+                raise KeyboardInterrupt
+            return receipt
+
+        def finalize(coord):
+            reviewer = Mock()
+            reviewer.review.return_value = {"revision": coord.state["integration_sha"], "passed": False}
+            write_handback(coord, self.plan_file, reviewer)
+
+        with patch.object(adapter, "probe", return_value=True), patch.object(
+            adapter, "sandbox_argv", side_effect=lambda worktree, argv: argv,
+        ), patch.object(adapter, "worker_argv", return_value=[sys.executable, "-c", worker, "-"]), patch.object(
+            adapter, "run_ticket", side_effect=dispatch,
+        ) as attempts:
+            if interrupted:
+                with self.assertRaises(KeyboardInterrupt):
+                    coordinator.launch(self.checkout, self.plan_file, self.approval, adapter, finalize=finalize)
+                state = self.read_state()
+                self.assertNotIn("worker", state["tickets"]["a"]["attempts"][0])
+                receipt_path = self.run_dir / "artifacts/a-1/worker.json"
+                self.assertEqual(json.loads(receipt_path.read_text())["status"], "blocked")
+                self.assertEqual(local_git(self.checkout, "rev-parse", self.integration_ref), self.base)
+                state = resume(self.checkout, self.plan_file, self.approval, adapter, finalize=finalize)
+            else:
+                state = coordinator.launch(self.checkout, self.plan_file, self.approval, adapter, finalize=finalize)
+
+        self.assertEqual([call.args[1:3] for call in attempts.call_args_list], [("a", 1), ("c", 1)])
+        self.assertEqual(state["status"], "partial")
+        tickets = state["tickets"]
+        self.assertEqual(tickets["a"]["status"], "blocked")
+        self.assertEqual(tickets["a"]["reason"], reason)
+        self.assertEqual(len(tickets["a"]["attempts"]), 1)
+        self.assertNotIn("candidate_ref", tickets["a"]["attempts"][0])
+        self.assertEqual(tickets["b"]["attempts"], [])
+        self.assertEqual(tickets["c"]["status"], "verified")
+        self.assertEqual(local_git(self.checkout, "show", f"{self.integration_ref}:feature.txt"), "base")
+        worktree = Path(tickets["a"]["attempts"][0]["worker"]["worktree"])
+        self.assertEqual((worktree / "feature.txt").read_text(), "base\npartial edit\n")
+        self.assertEqual(local_git(worktree, "diff", "--cached"), "")
+        subprocess.run(self.definition["checks"][0], cwd=worktree, check=True)
+        handback = json.loads((self.run_dir / "artifacts/handback.json").read_text())
+        self.assertEqual({ticket["id"]: ticket["reason"] for ticket in handback["tickets"]}["a"], reason)
 
     def test_changed_approved_source_pauses_before_the_next_worker(self):
         def edit_after_first_checks(worktree):

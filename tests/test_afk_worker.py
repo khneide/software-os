@@ -42,7 +42,7 @@ class WorkerTests(unittest.TestCase):
         with patch("afk_worker.shutil.which", return_value="/usr/bin/codex"):
             self.adapter = CodexAdapter()
 
-    def execute(self, event_output=None):
+    def execute(self, event_output=None, *, answer='{"outcome":"completed","reason":"Added a binary file."}'):
         events = [{"type": "thread.started", "thread_id": "test-thread"}]
         if event_output is not None:
             events.append({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 1,
@@ -50,12 +50,15 @@ class WorkerTests(unittest.TestCase):
         events.append({"type": "turn.completed"})
         python = (
             "from pathlib import Path\n"
+            "import sys\n"
             "Path('new.bin').write_bytes(b'\\0\\xff')\n"
             f"Path('{SCRATCH}/private.log').write_text('scratch')\n"
             f"print({chr(10).join(json.dumps(event) for event in events)!r})\n"
         )
+        if answer is not None:
+            python += f"Path(sys.argv[sys.argv.index('--output-last-message') + 1]).write_text({answer!r})\n"
         with patch.object(self.adapter, "probe", return_value=True), patch.object(
-            self.adapter, "worker_argv", return_value=[sys.executable, "-c", python],
+            self.adapter, "worker_argv", return_value=[sys.executable, "-c", python, "-"],
         ):
             return self.adapter.run_ticket(self.definition, "selected", 1, self.base, time.monotonic() + 15)
 
@@ -64,6 +67,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "candidate")
         self.assertEqual(receipt["thread_id"], "test-thread")
         self.assertEqual(receipt["exit_code"], 0)
+        self.assertEqual(receipt["decision"], {"outcome": "completed", "reason": "Added a binary file."})
         prompt = Path(receipt["assignment"]).read_text(encoding="utf-8")
         self.assertIn("Selected assignment", prompt)
         self.assertIn("Public requirements", prompt)
@@ -100,9 +104,47 @@ class WorkerTests(unittest.TestCase):
     def test_denial_keeps_candidate_unstaged_and_records_the_denied_command(self):
         receipt = self.execute("fatal: could not lock ref: Operation not permitted")
         self.assertEqual(receipt["status"], "permission_denied")
+        self.assertTrue(Path(receipt["answer"]).is_file())
+        self.assertNotIn("decision", receipt)
         self.assertNotIn("candidate_patch", receipt)
         self.assertEqual(local_git(receipt["worktree"], "diff", "--cached"), "")
         self.assertIn("Operation not permitted", Path(receipt["trace"]).read_text(encoding="utf-8"))
+
+    def assert_unstaged_blocker(self, receipt, reason):
+        self.assertEqual(receipt["status"], "blocked")
+        self.assertIn(reason, receipt["reason"])
+        self.assertNotIn("candidate_patch", receipt)
+        self.assertEqual(local_git(receipt["worktree"], "diff", "--cached"), "")
+        self.assertEqual((Path(receipt["worktree"]) / "new.bin").read_bytes(), b"\0\xff")
+        persisted = Path(receipt["artifacts"]) / "worker.json"
+        self.assertEqual(json.loads(persisted.read_text(encoding="utf-8")), receipt)
+        self.assertEqual(local_git(self.checkout, "for-each-ref", "--format=%(refname)"), "refs/heads/main")
+
+    def test_explicit_worker_blocker_is_persisted_without_staging_edits(self):
+        decision = {"outcome": "blocked", "reason": "Owner input is required."}
+        receipt = self.execute(answer=json.dumps(decision))
+        self.assert_unstaged_blocker(receipt, decision["reason"])
+        self.assertEqual(receipt["decision"], decision)
+
+    def test_unusable_worker_decisions_are_persisted_as_blockers(self):
+        cases = (
+            (None, "did not provide a final decision"),
+            ("not JSON", "Could not read"),
+            ('{"outcome":"blocked","outcome":"completed","reason":"conflict"}', "Duplicate JSON field"),
+            ('{"outcome":"completed"}', "missing reason"),
+            ('{"outcome":"completed","reason":"","extra":true}', "unknown extra"),
+            ('{"outcome":"failed","reason":""}', "valid outcome"),
+            ('{"outcome":"blocked","reason":" "}', "nonblank reason"),
+            ('{"outcome":"completed","reason":false}', "valid outcome"),
+        )
+        for index, (answer, diagnostic) in enumerate(cases):
+            with self.subTest(answer=answer):
+                directory = self.root / f"invalid-{index}"
+                self.definition.update(artifact_dir=str(directory / "artifacts"),
+                                       worktree_root=str(directory / "worktrees"))
+                receipt = self.execute(answer=answer)
+                self.assert_unstaged_blocker(receipt, diagnostic)
+                self.assertNotIn("decision", receipt)
 
     def test_unavailable_sandbox_does_not_dispatch(self):
         with patch.object(self.adapter, "probe", return_value=False), patch.object(
