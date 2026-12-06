@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Guide interactive software development, from new-project discovery and scope through ongoing changes in existing repositories. Also review proposed tests and manage optional Codex repository enrollment.
+description: Guide interactive software development, from new-project discovery and bootstrap through ongoing changes in existing repositories. Also review proposed tests and manage optional Codex repository enrollment.
 ---
 
 # Software OS
@@ -26,6 +26,7 @@ Resolve the intended project, target location if relevant, desired outcome, and 
 | Request | Workflow |
 | --- | --- |
 | Explore a new product idea or define a project before creating its repository | [New-project discovery and brief](references/discovery.md#new-project-discovery) |
+| Propose technical setup for a defined new project, or create its agreed repository and delivery baseline | [New-project bootstrap](references/bootstrap.md) |
 | Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |
 | Make a confirmed, localized, low-risk edit that preserves software behavior and structure, such as a documentation correction | [Small change](references/interactive.md#small-change) |
 | Add or intentionally change observable behavior | [Feature](references/interactive.md#feature) |

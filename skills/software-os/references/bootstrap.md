@@ -1,0 +1,19 @@
+# New-project bootstrap
+
+## Technical setup
+
+Start from the [project brief](discovery.md#new-project-discovery). Resolve any missing scope through discovery. Use the audience, first slice, acceptance examples, and constraints to settle the public interface, stack, persistence, and delivery choices that affect that slice. Compare viable options when the tradeoff matters and recommend a fit. Verify prerequisites for the selected tools. Capture useful domain terms and record consequential tradeoffs, including the choice and why it fits, in the project's own docs.
+
+For a proposal or review, return the options, recommendation, and open decisions. Create the project when the user has authorized bootstrap in the resolved location and the decisions needed for the requested work are settled. The same request can supply both. When a remaining choice affects only delivery, complete the authorized local work and record what delivery still needs.
+
+## Create the local baseline
+
+1. Resolve the destination independently of the launch checkout. Before writing, check the actual path, including symlink destinations, hidden entries, and whether the directory or its nearest existing ancestor is in Git. An existing project uses its own workflow. If the path is inside another repository, contains unrelated files, or resolves somewhere unexpected, preserve it and resolve the conflict before creating a new repository there. Resume a partial bootstrap only after reconciling its known files, Git state, and recorded next action.
+2. Use the selected stack's initializer, a fitting project starter, or a minimal setup. Initialize Git if the starter has not done so. Keep setup within the agreed slice. Put the brief and relevant decisions in the chosen project docs. In the README or equivalent record prerequisites and exact setup, start, and check commands with their working directory. Exercise the runnable baseline and keep local data, generated files, and credentials out of the project files intended for version control. Repository enrollment is a separate opt-in.
+3. For a request that includes the first slice, use the [feature workflow](interactive.md#feature) from the new checkout with the brief and relevant decisions. Verify through the public interface. Use [verification and handback](interactive.md#verification-and-handback) for the exact checks, review, and Git state. A scaffold-only request ends with the runnable baseline and the first slice recorded for follow-up.
+
+## Verify delivery and hand off
+
+Verify the documented setup and checks from a clean checkout of the intended revision, or report the reason a clean checkout check is pending. If CI is in scope, use the same project-owned build and test commands in the versioned pipeline definition. Resolve the destination and visibility before any authorized remote creation or push. Inspect an actual job result at the intended revision and record the job ID, revision, commands, and outcome. If the runner, authorization, or another prerequisite is unavailable, report the CI run as pending and include the local evidence.
+
+Capture the agreed follow-up work in the project's tracker or local Markdown. Give each item a demonstrable outcome, acceptance examples, links to the brief and relevant decisions, and only the dependencies that block it. Use the first ready item as the handoff and reference the repository, its verified commands, and any outstanding checks. A fresh session should be able to find the work from its backlog reference, reconcile the current checkout, and use the existing [interactive routes](../SKILL.md#interactive-development). [Upstream ticketing](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/engineering/to-tickets/SKILL.md) · [Upstream handoff](https://github.com/mattpocock/skills/blob/f72828b1963140a33111a18bb3c4c64ebac305bc/skills/productivity/handoff/SKILL.md)

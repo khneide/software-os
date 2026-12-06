@@ -1,6 +1,6 @@
 # Software OS
 
-Software OS is a portable skill for interactive software development. It guides new-project discovery, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. A compatible agent loads the entry instructions and bundled references, then uses its own tools to inspect the repository, make changes, and run the project's checks. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for interactive software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. A compatible agent loads the entry instructions and bundled references, then uses its own tools to inspect the repository, make changes, and run the project's checks. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
 Codex CLI `0.174.0` is the first tested integration. The humanize and p-limit pilots exercised test review, repository enrollment, and interactive workflows. Other agents have their own installation paths, invocation syntax and rules for loading project instructions. Support on those agents remains unverified. [Pilot results](docs/v1-release-evaluation.md)
 
@@ -32,11 +32,12 @@ Open a fresh Codex session in the target repository and start a request with `$s
 | Task | Example request |
 | --- | --- |
 | Explore a new idea | `$software-os Help me define the first useful version of a tool for tracking borrowed equipment.` |
+| Start an agreed new project | `$software-os Bootstrap the equipment tracker from our agreed brief in ../equipment-tracker. Build the first slice and write the initial backlog.` |
 | Onboard a repository | `$software-os Onboard this repository and establish a baseline from the project's own checks.` |
 | Fix a bug | `$software-os Fix the formatter error on an empty input. Reproduce it with a focused test and run the relevant project checks.` |
 | Review a proposed test | `$software-os Review the test in my diff. Which public behavior does it check, and would it still pass after a refactor that preserves that behavior?` |
 
-For an idea without a repository, open a session from a checkout where the skill is already installed. Name the new project's intended directory separately when it is known. [New-project discovery](skills/software-os/references/discovery.md#new-project-discovery)
+For an idea without a repository, open a session from a checkout where the skill is already installed. Name the new project's intended directory separately when it is known. Once the new checkout exists, you can install the skill there and use a backlog reference to continue in a fresh session. [New-project discovery](skills/software-os/references/discovery.md#new-project-discovery) · [Bootstrap](skills/software-os/references/bootstrap.md)
 
 ## Make it the repository default in Codex
 
