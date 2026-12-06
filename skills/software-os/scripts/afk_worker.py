@@ -8,6 +8,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -17,6 +18,32 @@ from afk import COMMIT_ID, PreflightError, definition_digest, git, require_base
 PROFILE = "software-os-afk"
 SCRATCH = ".software-os-scratch"
 DENIAL = re.compile(r"operation not permitted|permission denied|sandbox (?:policy|deni|violation)", re.I)
+PROCESS_GUARD = """
+import os
+import signal
+import subprocess
+import sys
+
+gate, result = map(int, sys.argv[1:3])
+
+def stop_group(*_):
+    os.killpg(os.getpgrp(), signal.SIGKILL)
+
+signal.signal(signal.SIGALRM, stop_group)
+signal.setitimer(signal.ITIMER_REAL, float(sys.argv[3]))
+if os.read(gate, 1) != b'1':
+    sys.exit(1)
+os.close(gate)
+try:
+    try:
+        status = subprocess.call(sys.argv[4:])
+    except OSError as error:
+        print(error, file=sys.stderr, flush=True)
+        status = 127
+    os.write(result, str(status).encode('ascii'))
+finally:
+    stop_group()
+"""
 
 
 class WorkerError(Exception):
@@ -131,28 +158,51 @@ def run_process(argv, cwd, output, errors, deadline, *, env=None, input_path=Non
     with output.open("wb") as stdout, errors.open("wb") as stderr:
         source = input_path.open("rb") if input_path else None
         try:
-            process = subprocess.Popen(
-                argv, cwd=cwd, env=env, stdin=source or subprocess.DEVNULL,
-                stdout=stdout, stderr=stderr, start_new_session=True,
-            )
-            timed_out = False
+            return run_guarded(argv, cwd, deadline, env, source or subprocess.DEVNULL, stdout, stderr, on_start)
+        finally:
+            if source:
+                source.close()
+
+
+def run_guarded(argv, cwd, deadline, env, stdin, stdout, stderr, on_start):
+    """Release commands after their PID is recorded and enforce the deadline if the host dies."""
+    gate_read, gate_write = os.pipe()
+    result_read, result_write = os.pipe()
+    with os.fdopen(gate_read, "rb") as gate_child, os.fdopen(gate_write, "wb", buffering=0) as gate, \
+            os.fdopen(result_read, "rb") as result, os.fdopen(result_write, "wb") as result_child:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return {"exit_code": None, "timed_out": True}
+        child_fds = (gate_child.fileno(), result_child.fileno())
+        process = subprocess.Popen(
+            [sys.executable, "-c", PROCESS_GUARD, *map(str, child_fds), str(remaining), *argv],
+            cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr,
+            pass_fds=child_fds, start_new_session=True,
+        )
+        gate_child.close()
+        result_child.close()
+        timed_out = False
+        try:
+            if on_start:
+                on_start(process.pid)
             try:
-                if on_start:
-                    on_start(process.pid)
-                process.wait(timeout=max(0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                timed_out = True
-            finally:
-                # The leader can exit before its background shell commands leave the group.
+                gate.write(b"1")
+            except BrokenPipeError:
+                # The guard may already have stopped at its deadline.
+                pass
+            process.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            if process.returncode is None:
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 process.wait()
-        finally:
-            if source:
-                source.close()
-    return {"exit_code": process.returncode, "timed_out": timed_out}
+        raw = result.read()
+        exit_code = int(raw) if raw else process.returncode
+        return {"exit_code": exit_code, "timed_out": timed_out or (not raw and time.monotonic() >= deadline)}
 
 
 def read_trace(output):

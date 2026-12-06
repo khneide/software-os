@@ -111,9 +111,8 @@ class Coordinator:
     def require_base(self):
         require_base(self.checkout, self.definition["base_ref"], self.definition["base_sha"])
 
-    def prove_worker_boundary(self):
+    def prove_worker_boundary(self, name="launch-authority"):
         """Check write confinement before creating source refs or worktrees."""
-        name = "launch-authority"
         worktree = self.worktrees / name
         artifacts = self.artifacts / name
         scratch = worktree / SCRATCH
@@ -122,7 +121,11 @@ class Coordinator:
         scratch.mkdir(mode=0o700)
         (worktree / ".git").write_bytes(b"Software OS launch authority probe\n")
         passed = self.adapter.probe(worktree, scratch, artifacts, self.deadline)
-        self.state["launch_authority"] = {"passed": passed, "receipt": str(artifacts / "sandbox.json")}
+        evidence = {"passed": passed, "receipt": str(artifacts / "sandbox.json")}
+        if name == "launch-authority":
+            self.state["launch_authority"] = evidence
+        else:
+            self.state.setdefault("resume_authority", []).append(evidence)
         self.save()
         if not passed:
             raise CoordinationError("The adapter could not prove the approved worker boundary.")
@@ -133,8 +136,18 @@ class Coordinator:
         self.require_base()
         require_integration_unchecked(self.checkout, self.integration_ref)
         base = self.definition["base_sha"]
-        update_ref(self.checkout, self.integration_ref, base, "0" * len(base))
-        self.state.update(status="running", integration_sha=base)
+        local_git(
+            self.checkout, "-c", "user.name=Software OS", "-c", "user.email=software-os@localhost",
+            "update-ref", "--no-deref", "--create-reflog", "-m", self.initialization_message(),
+            self.integration_ref, base, "0" * len(base),
+        )
+        self.finish_initialization()
+
+    def initialization_message(self):
+        return f"Initialize Software OS run {self.state['run_id']}"
+
+    def finish_initialization(self):
+        self.state.update(status="running", reason=None, integration_sha=self.definition["base_sha"])
         self.save()
 
     def require_integration_tip(self, expected):
