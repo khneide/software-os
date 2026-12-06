@@ -89,6 +89,10 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
     def records(self):
         return json.loads(self.state.read_text())
 
+    def configure_tracker(self, repo=WORK_REPO, **settings):
+        self.initial["repos"][repo].update(settings)
+        self.state.write_text(json.dumps(self.initial))
+
     def requests(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
@@ -142,25 +146,45 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.assertTrue(all(row[3].startswith(f"repos/{WORK_REPO}") for row in requests[1:]))
 
     def test_authorized_native_tickets_use_pat_for_labels_parent_and_blockers(self):
+        self.configure_tracker(PERSONAL_REPO, parents={"42": [10043]}, page_size=1, concurrent_label="triage")
         self.draft.write_text(json.dumps({
             "parent": 42, "tickets": [ticket("second", ["first", 43]), ticket("first")],
         }))
-        outcome = self.publish(repo=PERSONAL_REPO, login="personal", selection="env:GH_TOKEN", credential=WRITE_TOKEN)
+        outcome = self.publish("--ready-label", MAPPED_READY, repo=PERSONAL_REPO, login="personal",
+                               selection="env:GH_TOKEN", credential=WRITE_TOKEN)
         receipt = json.loads(outcome.stdout)
         self.assertEqual([(issue["key"], issue["author"]) for issue in receipt["issues"]],
                          [("first", "personal"), ("second", "personal")])
         self.assertEqual([issue["blocked_by"] for issue in receipt["issues"]], [[], [44, 43]])
         records = self.records()["repos"]
         tracker = records[PERSONAL_REPO]
-        self.assertEqual(tracker["parents"], {"42": [10044, 10045]})
+        self.assertEqual(tracker["parents"], {"42": [10043, 10044, 10045]})
         self.assertEqual(tracker["blockers"], {"45": [10044, 10043]})
         self.assertEqual(tracker["issues"]["42"], self.initial["repos"][PERSONAL_REPO]["issues"]["42"])
-        self.assertEqual(tracker["issues"]["45"]["labels"], [{"name": "ready-for-agent"}])
+        for number in ("44", "45"):
+            self.assertEqual(tracker["issues"][number]["labels"], [{"name": "triage"}, {"name": MAPPED_READY}])
         self.assertEqual(records[WORK_REPO], self.initial["repos"][WORK_REPO])
         requests = self.requests()
         self.assertEqual(requests[0], ["personal", "PAT-write", "GET", "user"])
         self.assertTrue(all(row[:2] == ["personal", "PAT-write"] for row in requests))
         self.assertTrue(all(row[3].startswith(f"repos/{PERSONAL_REPO}") for row in requests[1:]))
+        routes = [(verb, endpoint.removeprefix(f"repos/{PERSONAL_REPO}"))
+                  for _, _, verb, endpoint in requests if endpoint.startswith(f"repos/{PERSONAL_REPO}/issues")]
+        self.assertEqual(routes, [
+            ("GET", "/issues/42"),
+            ("GET", "/issues/43"),
+            ("GET", "/issues/42/sub_issues"),
+            ("POST", "/issues"),
+            ("POST", "/issues/42/sub_issues"),
+            ("POST", "/issues"),
+            ("POST", "/issues/42/sub_issues"),
+            ("POST", "/issues/45/dependencies/blocked_by"),
+            ("POST", "/issues/45/dependencies/blocked_by"),
+            ("GET", "/issues/45/dependencies/blocked_by"),
+            ("GET", "/issues/42/sub_issues"),
+            ("POST", "/issues/44/labels"),
+            ("POST", "/issues/45/labels"),
+        ])
         self.assertEqual(self.gh_active(), "personal")
 
     def test_pat_reads_every_comment_page_and_is_denied_publication_without_fallback(self):
@@ -188,6 +212,18 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
         self.assertEqual(tracker["parents"], {})
         self.assertEqual(tracker["blockers"], {})
         self.assertFalse(any("sub_issues" in row[3] or "blocked_by" in row[3] for row in self.requests()))
+        self.publish("--ready-label", MAPPED_READY)
+        self.assertEqual(self.records()["repos"][WORK_REPO]["issues"]["45"]["labels"], [{"name": MAPPED_READY}])
+        self.assertEqual([row[3] for row in self.requests() if row[2] == "POST"], [f"repos/{WORK_REPO}/issues"] * 2)
+
+    def test_native_label_opt_out_still_attaches_and_verifies_links(self):
+        self.draft.write_text(json.dumps({"parent": 42, "tickets": [ticket("next", [43])]}))
+        self.publish("--no-ready-label")
+        tracker = self.records()["repos"][WORK_REPO]
+        self.assertEqual(tracker["issues"]["44"]["labels"], [])
+        self.assertEqual(tracker["parents"], {"42": [10044]})
+        self.assertEqual(tracker["blockers"], {"44": [10043]})
+        self.assertFalse(any(row[3].endswith("/labels") for row in self.requests()))
 
     def test_missing_approval_wrong_account_and_invalid_graph_stop_before_repo_requests(self):
         no_approval = self.invoke("publish", "--repo", WORK_REPO, "--expected-login", "company",
@@ -203,11 +239,58 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
 
     def test_partial_native_write_reports_confirmed_issues_and_stops_the_batch(self):
         self.draft.write_text(json.dumps({"tickets": [ticket("one"), ticket("two", ["one"]), ticket("three")]}))
-        self.initial["repos"][WORK_REPO]["deny_blocker"] = True
-        self.state.write_text(json.dumps(self.initial))
+        self.configure_tracker(deny_blocker=True)
         failure = self.publish(rc=2)
         self.assertIn("stopped at draft entry two", failure.stderr)
+        self.assertIn("during relationship attachment", failure.stderr)
         self.assertIn(f"https://github.com/{WORK_REPO}/issues/44", failure.stderr)
         self.assertIn(f"https://github.com/{WORK_REPO}/issues/45", failure.stderr)
         self.assertIn("before retrying", failure.stderr)
-        self.assertEqual(set(self.records()["repos"][WORK_REPO]["issues"]), {"42", "43", "44", "45"})
+        tracker = self.records()["repos"][WORK_REPO]
+        self.assertEqual(set(tracker["issues"]), {"42", "43", "44", "45"})
+        self.assertEqual(tracker["issues"]["44"]["labels"], [{"name": "ready-for-agent"}])
+        self.assertEqual(tracker["issues"]["45"]["labels"], [])
+        self.assertEqual(tracker["blockers"], {})
+        import_attempt = subprocess.run(
+            [sys.executable, "-B", self.publisher.with_name("afk_github.py"), "--checkout", self.checkout,
+             "--issue", tracker["issues"]["45"]["html_url"], "--connection", "cli:company"],
+            cwd=self.checkout, env=self.env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(import_attempt.returncode, 1, import_attempt.stderr)
+        self.assertIn("must be open and labeled 'ready-for-agent'", import_attempt.stderr)
+
+    def test_refused_native_parent_leaves_child_unlabeled(self):
+        self.draft.write_text(json.dumps({"parent": 42, "tickets": [ticket("first"), ticket("second")]}))
+        self.configure_tracker(deny_parent=True)
+        failure = self.publish(rc=2)
+        self.assertIn("during relationship attachment", failure.stderr)
+        self.assertIn(f"Confirmed new issues: https://github.com/{WORK_REPO}/issues/44", failure.stderr)
+        tracker = self.records()["repos"][WORK_REPO]
+        self.assertEqual(set(tracker["issues"]), {"42", "43", "44"})
+        self.assertEqual(tracker["issues"]["44"]["labels"], [])
+        self.assertEqual(tracker["parents"], {})
+
+    def test_incomplete_parent_verification_leaves_all_children_unlabeled(self):
+        self.draft.write_text(json.dumps({"parent": 42, "tickets": [ticket("first"), ticket("second")]}))
+        self.configure_tracker(omit_children=[10045], page_size=1)
+        failure = self.publish(rc=2)
+        self.assertIn("during parent #42 verification", failure.stderr)
+        self.assertIn(f"did not confirm parent #42 for https://github.com/{WORK_REPO}/issues/45", failure.stderr)
+        tracker = self.records()["repos"][WORK_REPO]
+        self.assertEqual(tracker["parents"], {"42": [10044, 10045]})
+        self.assertEqual([tracker["issues"][number]["labels"] for number in ("44", "45")], [[], []])
+        self.assertFalse(any(row[2] == "POST" and row[3].endswith("/labels") for row in self.requests()))
+
+    def test_partial_ready_label_failure_leaves_verified_graph_for_reconciliation(self):
+        self.draft.write_text(json.dumps({"parent": 42, "tickets": [ticket(key) for key in ("one", "two", "three")]}))
+        self.configure_tracker(deny_label_on=45)
+        failure = self.publish(rc=2)
+        self.assertIn("during ready label application", failure.stderr)
+        self.assertIn(f"stopped at draft entry two (https://github.com/{WORK_REPO}/issues/45)", failure.stderr)
+        self.assertIn("Reconcile these URLs", failure.stderr)
+        tracker = self.records()["repos"][WORK_REPO]
+        self.assertEqual(tracker["parents"], {"42": [10044, 10045, 10046]})
+        self.assertEqual(tracker["issues"]["44"]["labels"], [{"name": "ready-for-agent"}])
+        self.assertEqual([tracker["issues"][number]["labels"] for number in ("45", "46")], [[], []])
+        self.assertEqual([row[3] for row in self.requests() if row[2] == "POST" and row[3].endswith("/labels")],
+                         [f"repos/{WORK_REPO}/issues/{number}/labels" for number in (44, 45)])

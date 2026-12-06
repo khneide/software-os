@@ -66,9 +66,16 @@ suffix = route[3:]
 base_url = f"https://github.com/{repo}"
 issues = tracker["issues"]
 
+
+def linked_pages(ids):
+    records = [issue for issue in issues.values() if issue["id"] in ids]
+    size = tracker.get("page_size", len(records) or 1)
+    return [records[offset:offset + size] for offset in range(0, len(records), size)] or [[]]
+
+
 if verb == "GET":
     if not suffix:
-        finish({"full_name": repo, "html_url": base_url, "has_issues": True})
+        finish({"id": 1, "full_name": repo, "html_url": base_url, "has_issues": True})
     if suffix[0] == "labels":
         label = unquote(suffix[1])
         if label not in tracker["labels"]:
@@ -85,10 +92,10 @@ if verb == "GET":
         finish(tracker["comments"].get(suffix[1], [[]]))
     if suffix[2:] == ["sub_issues"]:
         linked = tracker["parents"].get(suffix[1], [])
-        finish([[issue for issue in issues.values() if issue["id"] in linked]])
+        finish(linked_pages(set(linked) - set(tracker.get("omit_children", []))))
     if suffix[2:] == ["dependencies", "blocked_by"]:
         linked = tracker["blockers"].get(suffix[1], [])
-        finish([[issue for issue in issues.values() if issue["id"] in linked]])
+        finish(linked_pages(linked))
 
 assert verb == "POST" and options == ["--input", "-"], args
 if method == "PAT-read":
@@ -104,11 +111,15 @@ if suffix == ["issues"]:
         "title": payload["title"],
         "body": payload["body"],
         "labels": [{"name": label} for label in payload.get("labels", [])],
-        "user": {"login": actor},
+        "user": {"id": 1, "login": actor},
         "comments": 0,
+        "state": "open",
+        "updated_at": "2026-12-06T00:00:00Z",
     }
     issues[str(number)] = record
 elif suffix[2:] == ["sub_issues"]:
+    if tracker.get("deny_parent"):
+        deny(403)
     tracker["parents"].setdefault(suffix[1], []).append(payload["sub_issue_id"])
     record = {}
 elif suffix[2:] == ["dependencies", "blocked_by"]:
@@ -116,6 +127,15 @@ elif suffix[2:] == ["dependencies", "blocked_by"]:
         deny(403)
     tracker["blockers"].setdefault(suffix[1], []).append(payload["issue_id"])
     record = {}
+elif suffix[2:] == ["labels"]:
+    if tracker.get("deny_label_on") == int(suffix[1]):
+        deny(403)
+    record = issues[suffix[1]]["labels"]
+    if tracker.get("concurrent_label"):
+        record.append({"name": tracker["concurrent_label"]})
+    for label in payload["labels"]:
+        if {"name": label} not in record:
+            record.append({"name": label})
 else:
     raise AssertionError(endpoint)
 

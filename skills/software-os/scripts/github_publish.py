@@ -224,16 +224,21 @@ class Tracker:
         if draft.parent is not None:
             existing_numbers.add(draft.parent)
         existing = {number: self.issue(number) for number in sorted(existing_numbers)}
+        parent_endpoint = None
         if draft.parent is not None and draft.relationships == "native":
-            self.collection(f"/issues/{draft.parent}/sub_issues")
+            parent_endpoint = f"/issues/{draft.parent}/sub_issues"
+            self.collection(parent_endpoint)
         if remember:
             self.operation.remember()
 
         published = {}
-        attempted = ""
+        confirmed_urls = []
+        children = []
+        pending_labels = []
         try:
             for entry in draft.issues:
-                attempted = entry.key
+                affected = f"draft entry {entry.key}"
+                phase = "issue creation"
                 blockers = [existing[ref] if positive_integer(ref) else published[ref] for ref in entry.blockers]
                 body = entry.body
                 if draft.relationships == "text":
@@ -245,12 +250,18 @@ class Tracker:
                     if header:
                         body = "\n".join(header) + "\n\n" + body
                 payload = {"title": entry.title, "body": body}
-                if ready_label:
+                native_relationships = draft.relationships == "native" and (draft.parent is not None or bool(blockers))
+                if ready_label and not native_relationships:
                     payload["labels"] = [ready_label]
                 created = self.request("/issues", payload=payload)
                 number = created.get("number") if isinstance(created, dict) else None
                 if not positive_integer(number):
                     raise PublicationError("GitHub did not confirm the new issue number.")
+                expected_url = f"{self.url}/issues/{number}"
+                created_url = created.get("html_url")
+                if isinstance(created_url, str) and created_url.lower() == expected_url.lower():
+                    confirmed_urls.append(created_url)
+                    affected += f" ({created_url})"
                 issue = self.issue(number, created)
                 author = self.author(issue)
                 published[entry.key] = {
@@ -260,20 +271,40 @@ class Tracker:
                 }
                 if not isinstance(author, str) or author.lower() != self.operation.login.lower():
                     raise PublicationError(f"GitHub returned an unexpected author for {issue['html_url']}.")
-                if ready_label:
-                    labels = issue.get("labels")
-                    if not isinstance(labels, list) or not any(
-                        isinstance(label, dict) and label.get("name") == ready_label for label in labels
-                    ):
-                        raise PublicationError(f"GitHub did not apply the mapped ready label to {issue['html_url']}.")
-                if draft.relationships == "native":
-                    self.add_relationships(draft.parent, issue, blockers)
+                if ready_label and not native_relationships:
+                    self.verify_ready_label(issue.get("labels"), ready_label, issue)
+                if native_relationships:
+                    phase = "relationship attachment"
+                    self.add_relationships(parent_endpoint, issue, blockers)
+                    if blockers:
+                        phase = "blocker verification"
+                        actual = self.relationship_ids(f"/issues/{number}/dependencies/blocked_by")
+                        if any(blocker["id"] not in actual for blocker in blockers):
+                            raise PublicationError(f"GitHub did not confirm all approved blockers for {issue['html_url']}.")
+                    if parent_endpoint:
+                        children.append(issue)
+                    if ready_label:
+                        pending_labels.append((entry.key, issue))
+
+            if children:
+                phase = f"parent #{draft.parent} verification"
+                affected = "child issues " + ", ".join(issue["html_url"] for issue in children)
+                actual = self.relationship_ids(parent_endpoint)
+                missing = [issue["html_url"] for issue in children if issue["id"] not in actual]
+                if missing:
+                    raise PublicationError(f"GitHub did not confirm parent #{draft.parent} for {', '.join(missing)}.")
+
+            for key, issue in pending_labels:
+                phase = "ready label application"
+                affected = f"draft entry {key} ({issue['html_url']})"
+                labels = self.request(f"/issues/{issue['number']}/labels", payload={"labels": [ready_label]})
+                self.verify_ready_label(labels, ready_label, issue)
         except (PublicationError, github_connection.ConnectionError) as error:
-            confirmed = " ".join(issue["url"] for issue in published.values())
-            detail = f" Confirmed new issues: {confirmed}." if confirmed else ""
+            detail = f" Confirmed new issues: {' '.join(confirmed_urls)}." if confirmed_urls else ""
+            recovery = "Reconcile these URLs and check the tracker" if confirmed_urls else "Check the tracker"
             raise PublicationError(
-                f"{error} Publication stopped at draft entry {attempted}.{detail} "
-                "Check the tracker for any writes from this attempt before retrying."
+                f"{error} Publication stopped at {affected} during {phase}.{detail} "
+                f"{recovery} for any writes from this attempt before retrying."
             ) from error
         return {
             "repository": self.repository,
@@ -282,19 +313,23 @@ class Tracker:
             "issues": list(published.values()),
         }
 
-    def add_relationships(self, parent, issue, blockers):
-        if parent is not None:
-            suffix = f"/issues/{parent}/sub_issues"
-            self.request(suffix, payload={"sub_issue_id": issue["id"]})
-            if issue["id"] not in [record.get("id") for record in self.collection(suffix)]:
-                raise PublicationError(f"GitHub did not confirm parent #{parent} for {issue['html_url']}.")
+    @staticmethod
+    def verify_ready_label(labels, ready_label, issue):
+        if not isinstance(labels, list) or not any(
+            isinstance(label, dict) and label.get("name") == ready_label for label in labels
+        ):
+            raise PublicationError(f"GitHub did not confirm the mapped ready label for {issue['html_url']}.")
+
+    def relationship_ids(self, suffix):
+        return {record["id"] for record in self.collection(suffix) if positive_integer(record.get("id"))}
+
+    def add_relationships(self, parent_endpoint, issue, blockers):
+        if parent_endpoint:
+            self.request(parent_endpoint, payload={"sub_issue_id": issue["id"]})
         if blockers:
             suffix = f"/issues/{issue['number']}/dependencies/blocked_by"
             for blocker in blockers:
                 self.request(suffix, payload={"issue_id": blocker["id"]})
-            actual = [record.get("id") for record in self.collection(suffix)]
-            if any(blocker["id"] not in actual for blocker in blockers):
-                raise PublicationError(f"GitHub did not confirm all approved blockers for {issue['html_url']}.")
 
 
 def main():
