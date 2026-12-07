@@ -15,6 +15,7 @@ CURRENT_NAME = "current"
 RELEASES_NAME = "releases"
 RECORD_NAME = "installation.json"
 SKILL_NAME = "software-os"
+SOURCE_SKILL_PATH = Path("skills") / SKILL_NAME
 LEGACY_RESOLUTION = Path("software-os-upstream/software-os-resolution.json")
 
 
@@ -22,12 +23,15 @@ class InstallationError(Exception):
     """An installed bundle is unavailable or has invalid metadata."""
 
 
+def git_environment():
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
 def project_root(directory):
     directory = Path(directory).resolve()
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], cwd=directory, env=environment,
+            ["git", "rev-parse", "--show-toplevel"], cwd=directory, env=git_environment(),
             capture_output=True,
         )
     except FileNotFoundError:
@@ -38,6 +42,20 @@ def project_root(directory):
     if not directory.is_relative_to(root):
         raise InstallationError(f"Launch directory is outside the Git worktree at {root}.")
     return root
+
+
+def source_revision(source):
+    # An exported source bundle has no Git metadata of its own.
+    if not (source / ".git").exists():
+        return None
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=source,
+        capture_output=True, text=True, check=False, env=git_environment(),
+    )
+    revision = result.stdout.strip()
+    if result.returncode or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
+        raise InstallationError(f"Cannot determine the Software OS Git revision at {source}.")
+    return revision
 
 
 def managed_root(scope, directory):
@@ -113,7 +131,7 @@ def read_record(path):
         raise InstallationError(f"Invalid installation record at {path}: {error}") from error
 
 
-def read_generation(root, scope=None):
+def read_generation(root, scope=None, *, check_bundle=True):
     record_path = root / RECORD_NAME
     record = read_record(record_path)
     if (not isinstance(record, dict) or type(record.get("schema_version")) is not int
@@ -131,18 +149,35 @@ def read_generation(root, scope=None):
             or not all(relative_path(path) for path in (*paths.values(), record.get("license")))
             or not isinstance(record.get("owned_files"), dict)):
         raise InstallationError(f"Invalid paths or version in installation record at {record_path}.")
+    editable = record["mode"] == "editable"
+    source = record.get("source")
+    links = record.get("owned_links")
+    if editable:
+        if (not isinstance(source, str) or "\0" in source or not Path(source).is_absolute()
+                or ".." in Path(source).parts or revision is None or paths[SKILL_NAME] != SKILL_NAME
+                or links != {SKILL_NAME: str(Path(source) / SOURCE_SKILL_PATH)}):
+            raise InstallationError(f"Invalid editable source or link in installation record at {record_path}.")
+    elif source is not None or links:
+        raise InstallationError(f"Unexpected editable source or link in installation record at {record_path}.")
     installation = Installation(root, record)
-    entries = (
-        installation.skill_dir / "SKILL.md", installation.license_path,
-        *(path / "SKILL.md" for path in installation.upstream_paths.values()),
-    )
+    if not check_bundle:
+        return installation
+    entry = installation.skill_dir / "SKILL.md"
+    if editable:
+        target = Path(links[SKILL_NAME])
+        if (not installation.skill_dir.is_symlink() or Path(os.readlink(installation.skill_dir)) != target
+                or entry.resolve() != target / "SKILL.md" or not entry.is_file()):
+            raise InstallationError(f"Missing or invalid editable skill at {installation.skill_dir} from {source}.")
+    entries = [installation.license_path, *(path / "SKILL.md" for path in installation.upstream_paths.values())]
+    if not editable:
+        entries.append(entry)
     for path in entries:
-        if not path.is_file() or (record["mode"] == "stable" and path.resolve() != path):
+        if not path.is_file() or path.resolve() != path:
             raise InstallationError(f"Missing or invalid installed bundle file at {path}.")
     return installation
 
 
-def read_installation(root, scope):
+def read_installation(root, scope, *, check_bundle=True):
     if root is None:
         return None
     pointer = root / CURRENT_NAME
@@ -154,7 +189,7 @@ def read_installation(root, scope):
     generation = root / target
     if target.parent != Path(RELEASES_NAME) or generation.resolve() != generation:
         raise InstallationError(f"Invalid installation pointer at {pointer}.")
-    return read_generation(generation, scope)
+    return read_generation(generation, scope, check_bundle=check_bundle)
 
 
 def effective_installation(directory):
@@ -170,9 +205,10 @@ def legacy_installation(checkout):
         return None
     record = read_record(resolution)
     if (not isinstance(record, dict) or record.keys() != {"schema_version", "lock", "paths"}
-            or record["schema_version"] != 1 or not valid_lock(record["lock"])
+            or type(record["schema_version"]) is not int or record["schema_version"] != 1 or not valid_lock(record["lock"])
             or not isinstance(record["paths"], dict) or record["paths"].keys() != record["lock"]["skills"].keys()
-            or not all(isinstance(path, str) and Path(path).is_absolute() for path in record["paths"].values())):
+            or not all(isinstance(path, str) and "\0" not in path and Path(path).is_absolute()
+                       for path in record["paths"].values())):
         raise InstallationError(f"Invalid legacy installation record at {resolution}.")
     return Installation(root, {
         **record, "scope": "project", "paths": {SKILL_NAME: SKILL_NAME, **record["paths"]},
@@ -223,6 +259,22 @@ def scan_files(root, *, ignore_cache=False):
     return files
 
 
+def json_digest(value):
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def installation_version(installation):
+    record = installation.record
+    if record["mode"] != "editable":
+        return record["revision"], record["content_sha256"]
+    source = Path(record["source"])
+    revision = source_revision(source)
+    files = dict(record["owned_files"])
+    for path, (contents, executable) in scan_files(source / SOURCE_SKILL_PATH, ignore_cache=True).items():
+        files[f"{SKILL_NAME}/{path}"] = {"sha256": sha256(contents).hexdigest(), "executable": executable}
+    return revision, json_digest({"lock": record["lock"], "files": files})
+
+
 def read_pinned_upstream(lock, paths, license_path):
     if not valid_lock(lock) or paths.keys() != lock["skills"].keys():
         raise InstallationError("The upstream resolution is invalid. Rerun the Software OS installer.")
@@ -234,7 +286,7 @@ def read_pinned_upstream(lock, paths, license_path):
         directory = paths[name].resolve()
         contents = scan_files(directory)
         checksums = {relative: sha256(data).hexdigest() for relative, (data, _) in contents.items()}
-        digest = sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest()
+        digest = json_digest(checksums)
         if "SKILL.md" not in contents or digest != info["sha256"]:
             raise InstallationError(f"Pinned upstream skill {name!r} differs at {directory}.")
         files.update({f"{name}/{relative}": value for relative, value in contents.items()})
@@ -251,6 +303,7 @@ def main():
         if installation is None:
             raise InstallationError("No managed Software OS installation is available here.")
         read_pinned_upstream(installation.record["lock"], installation.upstream_paths, installation.license_path)
+        revision, content_sha256 = installation_version(installation)
     except (InstallationError, OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({
@@ -259,8 +312,8 @@ def main():
         "upstream_paths": {name: str(path) for name, path in installation.upstream_paths.items()},
         "scope": installation.record["scope"],
         "mode": installation.record["mode"],
-        "revision": installation.record["revision"],
-        "content_sha256": installation.record["content_sha256"],
+        "revision": revision,
+        "content_sha256": content_sha256,
         "upstream_revision": installation.record["lock"]["revision"],
     }, sort_keys=True))
 

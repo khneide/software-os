@@ -1,7 +1,8 @@
 """Install Software OS and its pinned local skills for Codex."""
 
 import argparse
-from hashlib import sha256
+from dataclasses import dataclass, field
+from hashlib import new as new_hash, sha256
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from typing import Optional
 from uuid import uuid4
 
 
@@ -23,9 +25,9 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE / SKILL_PATH / "scripts"))
 from installation import (  # noqa: E402
-    CURRENT_NAME, RELEASES_NAME, RECORD_NAME, InstallationError,
-    effective_installation, managed_root, project_root, read_generation, read_installation, relative_path,
-    valid_lock,
+    CURRENT_NAME, LEGACY_RESOLUTION, RELEASES_NAME, RECORD_NAME, InstallationError,
+    effective_installation, git_environment, installation_version, json_digest, legacy_installation,
+    managed_root, project_root, read_generation, read_installation, relative_path, source_revision, valid_lock,
 )
 
 
@@ -37,10 +39,10 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def tree_files(directory, ignore_cache=False):
+def tree_files(directory, ignore_cache=False, exclude=()):
     for path in directory.rglob("*"):
         relative = path.relative_to(directory)
-        if ignore_cache and "__pycache__" in relative.parts:
+        if relative.as_posix() in exclude or (ignore_cache and ("__pycache__" in relative.parts or path.suffix == ".pyc")):
             continue
         if path.is_symlink() or not (path.is_file() or path.is_dir()):
             raise InstallError(f"Expected a regular skill file or directory at {path}")
@@ -48,27 +50,23 @@ def tree_files(directory, ignore_cache=False):
             yield relative, path
 
 
-def json_digest(value):
-    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
 def tree_digest(directory, ignore_cache=False):
     return json_digest({relative.as_posix(): digest(path)
                         for relative, path in tree_files(directory, ignore_cache)})
 
 
-def skill_directories(directory, ancestors=()):
-    if not directory.is_dir():
+def personal_skill_links(directory):
+    if directory.resolve() != directory or not directory.is_dir():
         return
-    destination = directory.resolve()
-    if destination in ancestors:
-        return
-    if (directory / "SKILL.md").is_file():
-        yield directory
-        return
-    for child in sorted(directory.iterdir()):
-        if not child.name.startswith("."):
-            yield from skill_directories(child, (*ancestors, destination))
+    for parent, children, files in os.walk(directory, followlinks=False):
+        if "SKILL.md" in files:
+            children.clear()
+            continue
+        children[:] = sorted(name for name in children if not name.startswith("."))
+        for name in children:
+            path = Path(parent) / name
+            if path.is_symlink():
+                yield path
 
 
 def skill_name(directory):
@@ -87,30 +85,6 @@ def skill_document_name(content):
             if match:
                 return match[3]
     return None
-
-
-def discover(directory, root, names):
-    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-    search_roots = []
-    current = directory
-    while True:
-        search_roots.append(current / ".agents" / "skills")
-        if current == root:
-            break
-        current = current.parent
-    search_roots.extend((
-        Path.home() / ".agents" / "skills",
-        codex_home / "skills",
-        Path("/etc/codex/skills"),
-    ))
-
-    discovered = {name: [] for name in names}
-    for search_root in dict.fromkeys(search_roots):
-        for skill in skill_directories(search_root):
-            name = skill_name(skill)
-            if name in discovered:
-                discovered[name].append(skill)
-    return discovered
 
 
 def unique_fields(pairs):
@@ -166,21 +140,6 @@ def load_bundle(source, skill_root):
     return bundle, license_path, manifest
 
 
-def source_revision(source):
-    # Exports produced by upstream review have no .git metadata of their own.
-    if not (source / ".git").exists():
-        return None
-    result = subprocess.run(
-        ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=source,
-        capture_output=True, text=True, check=False,
-        env={key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
-    )
-    revision = result.stdout.strip()
-    if result.returncode or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
-        raise InstallError(f"Cannot determine the Software OS Git revision at {source}")
-    return revision
-
-
 def file_identity(path):
     return {"sha256": digest(path), "executable": bool(path.stat().st_mode & 0o111)}
 
@@ -193,16 +152,21 @@ def bundle_inventory(root, bundle, license_path, license_target):
     return files
 
 
-def stage_stable_bundle(source, staging, scope):
+def stage_bundle(source, staging, scope, *, editable=False):
     revision = source_revision(source)
+    if editable and revision is None:
+        raise InstallError(f"An editable installation requires a Software OS Git checkout at {source}")
     bundle, license_path, lock = load_bundle(source, staging)
     license_target = staging / "software-os-upstream" / "LICENSE"
     files = bundle_inventory(staging, bundle, license_path, license_target)
     installed = {}
     for name, (path, target, expected) in bundle.items():
         ignore_cache = name == SKILL_NAME
-        ignore = shutil.ignore_patterns("__pycache__") if ignore_cache else None
-        shutil.copytree(path, target, symlinks=True, ignore=ignore)
+        if editable and name == SKILL_NAME:
+            target.symlink_to(path, target_is_directory=True)
+        else:
+            ignore = shutil.ignore_patterns("__pycache__", "*.pyc") if ignore_cache else None
+            shutil.copytree(path, target, symlinks=True, ignore=ignore)
         if tree_digest(target, ignore_cache) != expected:
             raise InstallError(f"Skill {name!r} changed while preparing the installation")
         installed[name] = (target, target, expected)
@@ -212,10 +176,10 @@ def stage_stable_bundle(source, staging, scope):
             or source_revision(source) != revision):
         raise InstallError("The Software OS source changed while preparing the installation")
 
-    return {
+    record = {
         "schema_version": 1,
         "scope": scope,
-        "mode": "stable",
+        "mode": "editable" if editable else "stable",
         "revision": revision,
         "lock": lock,
         "paths": {name: target.relative_to(staging).as_posix()
@@ -223,6 +187,13 @@ def stage_stable_bundle(source, staging, scope):
         "license": license_target.relative_to(staging).as_posix(),
         "owned_files": files,
     }
+    if editable:
+        record["source"] = str(source)
+        record["owned_links"] = {SKILL_NAME: str(source / SKILL_PATH)}
+        record["owned_files"] = {
+            path: identity for path, identity in files.items() if not path.startswith(f"{SKILL_NAME}/")
+        }
+    return record, files
 
 
 def ensure_directory(path):
@@ -247,17 +218,22 @@ def stage_launcher(source, release):
 
 def file_inventory(directory, *, exclude=()):
     return {relative.as_posix(): file_identity(path)
-            for relative, path in tree_files(directory, ignore_cache=True)
-            if relative.as_posix() not in exclude}
+            for relative, path in tree_files(directory, ignore_cache=True, exclude=exclude)}
 
 
-def stage_stable_installation(source, staging, scope):
+def installed_file_inventory(installation):
+    return file_inventory(installation.root, exclude=(RECORD_NAME, *installation.record.get("owned_links", {})))
+
+
+def stage_installation(source, staging, scope, *, editable=False):
     release = staging / "release"
     release.mkdir()
-    record = stage_stable_bundle(source, release, scope)
-    record["owned_files"].update(stage_launcher(source, release))
+    record, files = stage_bundle(source, release, scope, editable=editable)
+    launcher_files = stage_launcher(source, release)
+    record["owned_files"].update(launcher_files)
+    files.update(launcher_files)
     record["content_sha256"] = json_digest({
-        "lock": record["lock"], "files": record["owned_files"],
+        "lock": record["lock"], "files": files,
     })
     (release / RECORD_NAME).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return read_generation(release, scope)
@@ -278,7 +254,9 @@ def ensure_launcher(root):
     target.symlink_to(destination, target_is_directory=True)
 
 
-def install_stable(source, directory, scope):
+def install_bundle(source, directory, scope, *, editable=False):
+    if editable and scope != "project":
+        raise InstallError("Editable installations require project scope")
     root = managed_root(scope, directory)
     if root is None:
         raise InstallError("Run the installer from inside the target Git worktree")
@@ -287,89 +265,251 @@ def install_stable(source, directory, scope):
     ensure_directory(releases)
     current = read_installation(root, scope)
     with tempfile.TemporaryDirectory(prefix=".install-", dir=root) as temporary:
-        candidate = stage_stable_installation(source, Path(temporary), scope)
+        candidate = stage_installation(source, Path(temporary), scope, editable=editable)
         expected = candidate.record
         if current is not None:
-            if current.record != expected:
+            follows_source = editable and current.record.get("source") == expected["source"]
+            if current.record != expected and not follows_source:
                 raise InstallError(f"A different Software OS version is installed at {root}. Use upgrade.")
-            if file_inventory(current.root, exclude=(RECORD_NAME,)) != expected["owned_files"]:
+            if installed_file_inventory(current) != current.record["owned_files"]:
                 raise InstallError(f"Installed Software OS files differ at {current.root}")
-            ensure_launcher(root)
-            return current, False
+            if current.record == expected or (follows_source and current.record["lock"] == expected["lock"]
+                                              and current.record["owned_files"] == expected["owned_files"]):
+                ensure_launcher(root)
+                return current, False
 
         ensure_launcher(root)
         release = releases / uuid4().hex
         candidate.root.rename(release)
-        (root / CURRENT_NAME).symlink_to(release.relative_to(root), target_is_directory=True)
+        # The staged pointer moves atomically over any previous editable generation.
+        pointer = Path(temporary) / CURRENT_NAME
+        pointer.symlink_to(release.relative_to(root), target_is_directory=True)
+        pointer.replace(root / CURRENT_NAME)
         return read_generation(release, scope), True
 
 
-def install_legacy_editable(source, directory):
-    root = project_root(directory)
-    if root is None:
-        raise InstallError("Run the installer from inside the target Git worktree")
-    skill_root = root / ".agents" / "skills"
-    bundle, license_path, manifest = load_bundle(source, skill_root)
-    discovered = discover(directory, root, bundle)
-    to_install = {}
-    reused = {}
+@dataclass(frozen=True)
+class LegacyEntry:
+    path: Path
+    scope: str
+    archive_root: Path
+    signature: tuple
 
-    for name, (path, target, expected) in bundle.items():
-        matches = discovered[name]
-        if len(matches) > 1:
-            paths = ", ".join(str(candidate) for candidate in matches)
-            raise InstallError(f"Multiple copies of skill {name!r} are discoverable: {paths}")
-        if matches:
-            candidate, = matches
-            if tree_digest(candidate, ignore_cache=name == "software-os") != expected:
-                raise InstallError(f"Skill {name!r} differs from the required bundle at {candidate}")
-            reused[name] = candidate
+
+@dataclass
+class LegacyMigration:
+    scope: str
+    editable: bool
+    root: Optional[Path]
+    source: Path
+    entries: list = field(default_factory=list)
+    preserved: dict = field(default_factory=dict)
+
+    @property
+    def requires_global_lock(self):
+        return any(entry.scope == "global" for entry in self.entries)
+
+    def retire(self, path, scope, archive_root):
+        if any(entry.path == path for entry in self.entries):
+            return
+        signature = legacy_signature(path)
+        if signature is None:
+            self.preserved[path] = "could not verify legacy contents"
         else:
-            if target.exists() or target.is_symlink():
-                raise InstallError(f"Install path for skill {name!r} is occupied: {target}")
-            to_install[name] = (path, target)
+            self.entries.append(LegacyEntry(path, scope, archive_root, signature))
 
-    upstream_root = skill_root / "software-os-upstream"
-    license_target = upstream_root / "LICENSE"
-    if license_target.exists() or license_target.is_symlink():
-        if not license_target.is_file() or digest(license_target) != digest(license_path):
-            raise InstallError(f"Upstream license install path is occupied: {license_target}")
 
-    for parent in (skill_root, upstream_root):
-        if not parent.resolve().is_relative_to(root):
-            raise InstallError(f"Install directory points outside the project: {parent}")
-        if parent.exists() and not parent.is_dir():
-            raise InstallError(f"Install directory is occupied: {parent}")
-    resolution = upstream_root / "software-os-resolution.json"
-    if resolution.is_symlink() or (resolution.exists() and not resolution.is_file()):
-        raise InstallError(f"Upstream resolution path is occupied: {resolution}")
-    if resolution.is_file():
+def legacy_signature(path):
+    if path.parent.resolve() != path.parent:
+        return None
+    try:
+        if path.is_symlink():
+            return "link", os.readlink(path)
+        if path.is_file():
+            return "file", file_identity(path)
+        if path.is_dir():
+            return "directory", file_inventory(path)
+    except (InstallError, InstallationError, OSError):
+        return None
+    return None
+
+
+def development_target(link, relative):
+    if not link.is_symlink() or link.parent.resolve() != link.parent:
+        return None
+    try:
+        target = link.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if target.parts[-len(relative.parts):] != relative.parts:
+        return None
+    checkout = target.parents[len(relative.parts) - 1]
+    if (checkout / LOCK_PATH).is_file() and (target / "SKILL.md").is_file():
+        return checkout
+    return None
+
+
+def matching_project_skill(path, source):
+    if path.is_symlink():
+        return development_target(path, SKILL_PATH) is not None
+    if path.resolve() != path or not path.is_dir():
+        return False
+    try:
+        if file_inventory(path) == file_inventory(source / SKILL_PATH):
+            return True
+        revision = source_revision(source)
+        if revision is None:
+            return False
+        # An unchanged copy can come from a previous checkout revision. Match
+        # its complete file set and modes against the checkout's Git history.
+        algorithm = "sha256" if len(revision) == 64 else "sha1"
+        files = {}
+        for relative, file in tree_files(path, ignore_cache=True):
+            contents = file.read_bytes()
+            blob = new_hash(algorithm, f"blob {len(contents)}\0".encode() + contents).hexdigest()
+            mode = "100755" if file.stat().st_mode & 0o111 else "100644"
+            files[relative.as_posix()] = mode, blob
+        git = ["git", "-C", str(source)]
+        environment = git_environment()
+        history = subprocess.run(
+            [*git, "log", "--all", "--format=%T", "--", str(SKILL_PATH)], env=environment,
+            capture_output=True, text=True, check=True,
+        )
+        for tree in dict.fromkeys(history.stdout.splitlines()):
+            listing = subprocess.run(
+                [*git, "ls-tree", "-r", "-z", tree, "--", str(SKILL_PATH)], env=environment,
+                capture_output=True, check=True,
+            )
+            expected = {}
+            for entry in filter(None, listing.stdout.split(b"\0")):
+                metadata, filename = entry.split(b"\t", 1)
+                mode, _, blob = metadata.decode().split()
+                expected[Path(os.fsdecode(filename)).relative_to(SKILL_PATH).as_posix()] = mode, blob
+            if expected == files:
+                return True
+    except (InstallError, InstallationError, OSError, subprocess.CalledProcessError):
+        pass
+    return False
+
+
+def matching_project_upstream(path, pin):
+    if path.is_symlink():
+        relative = pin.get("path")
+        if not relative_path(relative) or development_target(path, VENDOR_PATH / relative) is None:
+            return False
+    elif path.resolve() != path or not path.is_dir():
+        return False
+    try:
+        return tree_digest(path) == pin["sha256"]
+    except (InstallError, InstallationError, OSError):
+        return False
+
+
+def plan_project_migration(plan, root, source):
+    try:
+        legacy = legacy_installation(root)
+    except (InstallationError, OSError, RuntimeError):
+        # An unrelated occupant of the legacy path conveys no ownership.
+        return
+    if legacy is None:
+        return
+
+    skills = legacy.root
+    resolution = skills / LEGACY_RESOLUTION
+    upstream = resolution.parent
+    record = legacy.record
+    archive_root = skills.parent / "software-os-legacy"
+    entry = skills / SKILL_NAME
+    if entry.exists() or entry.is_symlink():
+        if matching_project_skill(entry, source):
+            plan.retire(entry, "project", archive_root)
+        else:
+            plan.preserved[entry] = "modified or independently installed Software OS skill"
+
+    for name, path in legacy.upstream_paths.items():
+        if path != upstream / name:
+            plan.preserved[path] = "reused or external upstream skill"
+        elif matching_project_upstream(path, record["lock"]["skills"][name]):
+            plan.retire(path, "project", archive_root)
+        elif path.exists() or path.is_symlink():
+            plan.preserved[path] = "modified or independently installed upstream skill"
+
+    license_path = upstream / "LICENSE"
+    if license_path.resolve() == license_path and license_path.is_file():
+        if digest(license_path) == record["lock"]["license"]["sha256"]:
+            plan.retire(license_path, "project", archive_root)
+        else:
+            plan.preserved[license_path] = "modified legacy license"
+    plan.retire(resolution, "project", archive_root)
+
+
+def personal_skill_roots():
+    home = Path.home().resolve()
+    codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser().resolve()
+    return tuple(dict.fromkeys((home / ".agents" / "skills", codex_home / "skills")))
+
+
+def plan_legacy_migration(source, directory, scope, *, editable=False):
+    root = project_root(directory) if scope == "project" else Path.home().resolve()
+    plan = LegacyMigration(scope, editable, root, source)
+    if scope == "project" and root is not None:
+        plan_project_migration(plan, root, source)
+    for personal in personal_skill_roots():
+        for path in personal_skill_links(personal):
+            checkout = development_target(path, SKILL_PATH)
+            if checkout is None or skill_name(path) != SKILL_NAME:
+                continue
+            if path in plan.preserved:
+                continue
+            if scope == "global" or (editable and checkout == source):
+                plan.retire(path, "global", personal.parent / "software-os-legacy")
+            else:
+                plan.preserved[path] = "personal development link outside the requested migration"
+    return plan
+
+
+def confirm_legacy_migration(plan, requested):
+    if not plan.entries:
+        for path, reason in plan.preserved.items():
+            print(f"Keeping {path} ({reason}). Run install --global to migrate personal development links.")
+        return True
+    mode = "editable" if plan.editable else "stable"
+    print(f"Legacy Codex installation found. This command will install {plan.scope} {mode} Software OS at {plan.root}.")
+    print(f"  Source checkout {plan.source}")
+    for entry in plan.entries:
+        suffix = f" (link target {entry.signature[1]})" if entry.signature[0] == "link" else ""
+        print(f"  Archive {entry.scope} legacy path {entry.path}{suffix} under {entry.archive_root}")
+    for path, reason in plan.preserved.items():
+        print(f"  Keep {path} ({reason})")
+    if plan.scope == "project" and plan.requires_global_lock:
+        print("  Retiring the personal development link removes its user-wide entry from Codex.")
+        print("  This editable installation serves the selected worktree.")
+    if plan.preserved:
+        print("  Retained legacy skills may still appear in the Codex skill list.")
+    if requested is None:
         try:
-            previous = json.loads(resolution.read_text(encoding="utf-8"))
-        except ValueError as error:
-            raise InstallError(f"Upstream resolution path is occupied: {resolution}") from error
-        if (not isinstance(previous, dict) or previous.keys() != {"schema_version", "lock", "paths"}
-                or previous["schema_version"] != 1 or not isinstance(previous["lock"], dict)
-                or not isinstance(previous["paths"], dict)):
-            raise InstallError(f"Upstream resolution path is occupied: {resolution}")
-    upstream_root.mkdir(parents=True, exist_ok=True)
-    if not license_target.exists():
-        with license_target.open("xb") as installed_license:
-            installed_license.write(license_path.read_bytes())
+            requested = input("Migrate these legacy paths? [y/N] ").strip().casefold() in {"y", "yes"}
+        except EOFError:
+            requested = False
+            print()
+    if not requested:
+        print("Migration declined. No installation changes made.")
+    return requested
 
-    for name, (path, target) in to_install.items():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.symlink_to(path, target_is_directory=True)
-        print(f"Installed {name} at {target}")
-    for name, path in reused.items():
-        print(f"Using installed {name} at {path}")
-    paths = {name: str(reused[name] if name in reused else bundle[name][1])
-             for name in manifest["skills"]}
-    record = {"schema_version": 1, "lock": manifest, "paths": paths}
-    with tempfile.TemporaryDirectory(dir=upstream_root) as temporary:
-        new_resolution = Path(temporary) / resolution.name
-        new_resolution.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-        new_resolution.replace(resolution)
+
+def archive_legacy_migration(plan):
+    destinations = {}
+    for entry in plan.entries:
+        if legacy_signature(entry.path) != entry.signature:
+            print(f"Kept legacy path {entry.path} because it changed during migration.")
+            continue
+        if entry.archive_root not in destinations:
+            ensure_directory(entry.archive_root)
+            destinations[entry.archive_root] = Path(tempfile.mkdtemp(prefix="migration-", dir=entry.archive_root))
+        destination = destinations[entry.archive_root] / entry.path.relative_to(entry.archive_root.parent / "skills")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        entry.path.rename(destination)
+        print(f"Archived {entry.path} to {destination}")
 
 
 def parse_args(argv):
@@ -391,6 +531,11 @@ def parse_args(argv):
         scopes.add_argument("--project", dest="scope", action="store_const", const="project",
                             help="select the current Git worktree")
     install_command.add_argument("--editable", action="store_true", help="follow a development checkout")
+    migration = install_command.add_mutually_exclusive_group()
+    migration.add_argument("--migrate", action="store_true", default=None,
+                           help="accept any legacy migration shown for this install")
+    migration.add_argument("--no-migrate", dest="migrate", action="store_false",
+                           help="decline legacy migration and leave affected installs in place")
     status_command.add_argument("--json", action="store_true", help="emit machine-readable status")
     args = parser.parse_args(argv)
     if args.command == "install" and args.editable and args.scope == "global":
@@ -402,12 +547,13 @@ def describe_installation(installation):
     if installation is None:
         return None
     record = installation.record
+    revision, content_sha256 = installation_version(installation)
     description = {
         "scope": record["scope"],
         "mode": record["mode"],
         "path": str(installation.root),
-        "revision": record["revision"],
-        "content_sha256": record["content_sha256"],
+        "revision": revision,
+        "content_sha256": content_sha256,
         "upstream_revision": record["lock"]["revision"],
     }
     if "source" in record:
@@ -439,13 +585,25 @@ def status(directory, scope, json_output):
             fallback = read_installation(managed_root("global", directory), "global")
     effective = describe_installation(active)
     global_fallback = describe_installation(fallback)
+    legacy = {}
+    for selected in (scope,) if scope else ("project", "global"):
+        plan = plan_legacy_migration(SOURCE, directory, selected)
+        if plan.entries:
+            legacy[selected] = [str(entry.path) for entry in plan.entries]
     if json_output:
-        print(json.dumps({"effective": effective, "global_fallback": global_fallback}, indent=2))
+        result = {"effective": effective, "global_fallback": global_fallback}
+        if legacy:
+            result["legacy"] = legacy
+        print(json.dumps(result, indent=2))
     else:
         label = f"{scope.capitalize()} installation" if scope else "Effective installation"
         print_installation(label, effective)
         if effective is not None and effective["scope"] == "project" and scope is None:
             print_installation("Global fallback", global_fallback)
+        for selected, paths in legacy.items():
+            print(f"Legacy {selected} installation detected. Run install --{selected} to review migration.")
+            for path in paths:
+                print(f"  {path}")
 
 
 def main():
@@ -454,10 +612,12 @@ def main():
     try:
         if args.command == "status":
             status(directory, args.scope, args.json)
-        elif args.editable:
-            install_legacy_editable(SOURCE, directory)
         else:
-            installation, created = install_stable(SOURCE, directory, args.scope)
+            migration = plan_legacy_migration(SOURCE, directory, args.scope, editable=args.editable)
+            if not confirm_legacy_migration(migration, args.migrate):
+                return
+            installation, created = install_bundle(SOURCE, directory, args.scope, editable=args.editable)
+            archive_legacy_migration(migration)
             label = "New installation" if created else "Existing installation"
             print_installation(label, describe_installation(installation))
     except (InstallError, InstallationError, OSError, RuntimeError) as error:

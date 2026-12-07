@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import shutil
@@ -29,15 +30,15 @@ class InstallCodexTests(unittest.TestCase):
         self.upstream = self.skills / "software-os-upstream"
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
 
-    def install(self, *args, directory=None, source=ROOT):
-        return self.invoke(source / "scripts/install_codex.py", *args, directory=directory)
+    def install(self, *args, directory=None, source=ROOT, answer=None):
+        return self.invoke(source / "scripts/install_codex.py", *args, directory=directory, answer=answer)
 
-    def invoke(self, script, *args, directory=None):
+    def invoke(self, script, *args, directory=None, answer=None):
         env = dict(os.environ, HOME=str(self.home), CODEX_HOME=str(self.home / ".codex"))
         return subprocess.run(
             [sys.executable, "-B", script, *args],
             cwd=directory or self.launch, env=env,
-            capture_output=True, text=True,
+            capture_output=True, text=True, input=answer,
         )
 
     def copy_upstream(self, name, target):
@@ -56,13 +57,17 @@ class InstallCodexTests(unittest.TestCase):
         if not with_git:
             return source
         subprocess.run(["git", "init", "-q", source], check=True)
+        self.commit_source(source)
+        return source
+
+    def commit_source(self, source):
         subprocess.run(["git", "-C", source, "add", "."], check=True)
         subprocess.run([
             "git", "-C", source, "-c", "user.name=Software OS Fixture",
             "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
             "-c", "core.hooksPath=.git/disabled-hooks", "commit", "-qm", "Source fixture",
         ], check=True)
-        return source
+        return subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
 
     def test_copied_install_preserves_all_pinned_files_and_repeats(self):
         first = self.install()
@@ -175,20 +180,151 @@ class InstallCodexTests(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
         self.assertFalse(self.skills.exists())
 
-    def test_matching_renamed_skill_and_development_link_are_reused(self):
-        personal = self.home / ".agents" / "skills"
-        matching = self.copy_upstream("tdd", personal / "pinned-tdd")
-        (personal / "software-os").symlink_to(ROOT / "skills" / "software-os")
-        result = self.install("--link")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"Using installed tdd at {matching.resolve()}", result.stdout)
-        self.assertFalse((self.upstream / "tdd").exists())
-        self.assertFalse((self.skills / "software-os").exists())
-        self.assertTrue((self.upstream / "domain-modeling").is_symlink())
-        self.assertTrue((self.upstream / "domain-modeling" / "ADR-FORMAT.md").is_file())
-        resolved = json.loads((self.upstream / "software-os-resolution.json").read_text())
-        self.assertEqual(resolved["lock"], LOCK)
-        self.assertEqual(resolved["paths"]["tdd"], str(matching))
+    def test_editable_install_uses_live_source_and_reconciles_pins(self):
+        source = self.source_copy()
+        source_skill = source / "skills/software-os"
+        outside = self.scratch / "outside"
+        outside.mkdir()
+        stable = self.install("install", "--global", source=source, directory=outside)
+        self.assertEqual(stable.returncode, 0, stable.stderr)
+        editable = self.install("--link", source=source)
+        self.assertEqual(editable.returncode, 0, editable.stderr)
+        before = self.status()["effective"]
+        self.assertEqual((before["scope"], before["mode"], before["source"]), ("project", "editable", str(source)))
+        generation = Path(before["path"])
+        self.assertEqual((generation / "software-os").readlink(), source_skill)
+        record = json.loads((generation / "installation.json").read_text())
+        self.assertEqual(record["owned_links"], {"software-os": str(source_skill)})
+        self.assertFalse(any(name.startswith("software-os/") for name in record["owned_files"]))
+
+        entry = source_skill / "SKILL.md"
+        entry.write_bytes(entry.read_bytes() + b"\nLive editable example.\n")
+        stage = source_skill / "references/discovery.md"
+        stage.write_bytes(stage.read_bytes() + b"\nLive reference example.\n")
+        revision = self.commit_source(source)
+        current = self.status()["effective"]
+        self.assertEqual(current["path"], before["path"])
+        self.assertEqual(current["revision"], revision)
+        self.assertNotEqual(current["revision"], before["revision"])
+        self.assertNotEqual(current["content_sha256"], before["content_sha256"])
+        launcher = self.home / ".agents/skills/software-os-managed/resolve.py"
+        local = self.invoke(launcher)
+        self.assertEqual(local.returncode, 0, local.stderr)
+        resolution = json.loads(local.stdout)
+        self.assertEqual(resolution["revision"], revision)
+        self.assertEqual(resolution["content_sha256"], current["content_sha256"])
+        self.assertIn("Live editable example.", Path(resolution["entry"]).read_text())
+        self.assertIn("Live reference example.", (Path(resolution["skill_dir"]) / stage.relative_to(source_skill)).read_text())
+        other = self.invoke(launcher, directory=outside)
+        self.assertEqual(other.returncode, 0, other.stderr)
+        self.assertNotIn("Live editable example.", Path(json.loads(other.stdout)["entry"]).read_text())
+
+        lock_path = source / "vendor/mattpocock-skills.lock.json"
+        lock = json.loads(lock_path.read_text())
+        lock["skills"].pop("domain-modeling")
+        vendor = source / "vendor/mattpocock-skills"
+        extra_path = Path(lock["skills"]["tdd"]["path"]).with_name("test-helper")
+        extra = vendor / extra_path
+        extra.mkdir()
+        extra_doc = b"---\nname: test-helper\ndescription: Test helper\n---\nTest helper instructions.\n"
+        (extra / "SKILL.md").write_bytes(extra_doc)
+        extra_digest = sha256(json.dumps({"SKILL.md": sha256(extra_doc).hexdigest()}, sort_keys=True).encode())
+        lock["skills"]["test-helper"] = {"path": extra_path.as_posix(), "sha256": extra_digest.hexdigest()}
+        lock_path.write_text(json.dumps(lock))
+        prior = self.invoke(launcher)
+        self.assertEqual(prior.returncode, 0, prior.stderr)
+        self.assertIn("domain-modeling", json.loads(prior.stdout)["upstream_paths"])
+        rerun = self.install("install", "--project", "--editable", source=source)
+        self.assertEqual(rerun.returncode, 0, rerun.stderr)
+        selected = self.invoke(launcher)
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        paths = json.loads(selected.stdout)["upstream_paths"]
+        self.assertNotIn("domain-modeling", paths)
+        self.assertEqual((Path(paths["test-helper"]) / "SKILL.md").read_bytes(), extra_doc)
+        self.assertTrue((vendor / LOCK["skills"]["domain-modeling"]["path"] / "SKILL.md").is_file())
+
+    def test_personal_development_link_can_be_declined_then_migrated_to_global(self):
+        source = self.source_copy()
+        personal = self.home / ".agents/skills"
+        personal.mkdir(parents=True)
+        link = personal / "renamed-development"
+        link.symlink_to(source / "skills/software-os")
+        self.assertEqual(self.status("--global")["legacy"], {"global": [str(link)]})
+
+        declined = self.install("install", "--global", source=source, directory=self.scratch, answer="n\n")
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertIn("Migration declined", declined.stdout)
+        self.assertTrue(link.is_symlink())
+        self.assertIsNone(self.status()["effective"])
+
+        accepted = self.install("install", "--global", source=source, directory=self.scratch, answer="y\n")
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn("install global stable", accepted.stdout)
+        self.assertIn(f"Archived {link}", accepted.stdout)
+        self.assertFalse(link.is_symlink())
+        self.assertTrue((source / "skills/software-os/SKILL.md").is_file())
+        self.assertEqual(self.status()["effective"]["mode"], "stable")
+        self.assertEqual(self.status()["effective"]["scope"], "global")
+
+    def test_personal_link_can_be_retired_for_named_editable_project(self):
+        source = self.source_copy()
+        personal = self.home / ".codex/skills"
+        personal.mkdir(parents=True)
+        link = personal / "software-os"
+        link.symlink_to(source / "skills/software-os")
+
+        declined = self.install("install", "--project", "--editable", "--no-migrate", source=source)
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertIn("user-wide entry", declined.stdout)
+        self.assertIn(str(self.project), declined.stdout)
+        self.assertTrue(link.is_symlink())
+        self.assertIsNone(self.status()["effective"])
+
+        accepted = self.install("install", "--project", "--editable", "--migrate", source=source)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn(f"Archived {link}", accepted.stdout)
+        self.assertFalse(link.is_symlink())
+        self.assertEqual(self.status()["effective"]["source"], str(source))
+        self.assertIsNone(self.status(directory=self.scratch)["effective"])
+        self.assertTrue((source / "skills/software-os/SKILL.md").is_file())
+
+    def test_migration_preserves_reused_personal_and_modified_project_skills(self):
+        source = self.source_copy()
+        personal = self.copy_upstream("tdd", self.home / ".agents/skills/personal-tdd")
+        legacy_entry = self.skills / "software-os"
+        shutil.copytree(source / "skills/software-os", legacy_entry)
+        source_entry = source / "skills/software-os/SKILL.md"
+        source_entry.write_bytes(source_entry.read_bytes() + b"\nNew version after the old installer.\n")
+        self.commit_source(source)
+        paths = {"tdd": str(personal)}
+        for name in LOCK["skills"].keys() - paths.keys():
+            paths[name] = str(self.copy_upstream(name, self.upstream / name))
+        modified = self.upstream / "domain-modeling" / "SKILL.md"
+        modified.write_bytes(modified.read_bytes() + b"\nMy local content.\n")
+        shutil.copy2(VENDOR / "LICENSE", self.upstream)
+        record = self.upstream / "software-os-resolution.json"
+        record.write_text(json.dumps({"schema_version": 1, "lock": LOCK, "paths": paths}))
+        self.assertIn(str(record), self.status("--project")["legacy"]["project"])
+
+        declined = self.install(source=source, answer="\n")
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertTrue(record.is_file())
+        self.assertTrue((legacy_entry / "SKILL.md").is_file())
+        self.assertIsNone(self.status()["effective"])
+
+        accepted = self.install("install", "--project", "--migrate", source=source)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn(f"Keep {personal}", accepted.stdout)
+        self.assertIn(str(modified.parent), accepted.stdout)
+        active = Path(self.status()["effective"]["path"])
+        self.assertFalse(record.exists())
+        self.assertFalse(legacy_entry.exists())
+        self.assertIn("My local content.", modified.read_text())
+        self.assertTrue((personal / "SKILL.md").is_file())
+        self.assertEqual((active / "software-os-upstream/tdd/SKILL.md").read_bytes(), (personal / "SKILL.md").read_bytes())
+        ownership = json.loads((active / "installation.json").read_text())["owned_files"]
+        self.assertIn("software-os-upstream/tdd/SKILL.md", ownership)
+        self.assertNotIn(str(personal), ownership)
 
     def test_preserves_an_unrelated_legacy_resolution_path(self):
         self.upstream.mkdir(parents=True)
