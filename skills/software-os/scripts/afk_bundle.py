@@ -4,14 +4,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 
-from afk import PreflightError, unique_fields
+from afk import PreflightError, __file__ as AFK_SCRIPT, unique_fields
+from installation import (
+    InstallationError, active_skill_directory, installation_for_skill, legacy_installation,
+    read_pinned_upstream, scan_files,
+)
 
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
+SKILL_LOCATION = Path(AFK_SCRIPT).absolute().parents[1]
+SKILL_ROOT = SKILL_LOCATION.resolve()
 RETAINED_ENTRY = Path("software-os/scripts/afk.py")
-RESOLUTION = "software-os-resolution.json"
 REQUIRED_FILES = {
     "software-os/scripts/afk.py",
     "software-os/scripts/afk_bundle.py",
@@ -24,19 +27,10 @@ REQUIRED_FILES = {
 
 
 def scan(root, *, ignore_cache=False):
-    """Read a tree as ordinary files without following links within the tree."""
-    if not root.is_dir() or root.resolve() != root:
-        raise PreflightError(f"Expected a canonical bundle directory at {root}.")
-    files = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root)
-        if ignore_cache and ("__pycache__" in relative.parts or path.suffix == ".pyc"):
-            continue
-        if path.is_symlink() or not (path.is_file() or path.is_dir()):
-            raise PreflightError(f"Expected an ordinary bundle file or directory at {path}.")
-        if path.is_file():
-            files[relative.as_posix()] = path.read_bytes(), bool(path.stat().st_mode & 0o111)
-    return files
+    try:
+        return scan_files(root, ignore_cache=ignore_cache)
+    except InstallationError as error:
+        raise PreflightError(str(error)) from error
 
 
 def read_json(path):
@@ -46,14 +40,12 @@ def read_json(path):
 
 
 def upstream_source(checkout):
-    installed = Path(checkout) / ".agents/skills/software-os-upstream"
-    resolution = installed / RESOLUTION
-    if resolution.exists() or resolution.is_symlink():
-        record = read_json(resolution)
-        if (not isinstance(record, dict) or record.keys() != {"schema_version", "lock", "paths"}
-                or record["schema_version"] != 1):
-            raise PreflightError(f"Invalid installed upstream resolution at {resolution}.")
-        return record["lock"], record["paths"], installed / "LICENSE"
+    try:
+        installation = installation_for_skill(SKILL_LOCATION) or legacy_installation(checkout)
+    except InstallationError as error:
+        raise PreflightError(str(error)) from error
+    if installation is not None:
+        return installation.record["lock"], installation.upstream_paths, installation.license_path
 
     # When running straight from a Software OS development checkout, use its vendor tree.
     source = SKILL_ROOT.parents[1] / "vendor"
@@ -61,9 +53,13 @@ def upstream_source(checkout):
     if SKILL_ROOT.parent.name == "skills" and lock.is_file():
         manifest = read_json(lock)
         vendor = source / "mattpocock-skills"
-        return (manifest, {name: str(vendor / skill["path"]) for name, skill in manifest["skills"].items()},
+        return (manifest, {name: vendor / skill["path"] for name, skill in manifest["skills"].items()},
                 vendor / "LICENSE")
-    raise PreflightError(f"Missing pinned upstream resolution at {resolution}. Rerun the Software OS installer.")
+    raise PreflightError(f"Missing pinned upstream resolution for {checkout}. Rerun the Software OS installer.")
+
+
+def resume_entry_path():
+    return active_skill_directory(SKILL_LOCATION) / "scripts" / "afk.py"
 
 
 def digests(files):
@@ -72,25 +68,12 @@ def digests(files):
 
 def upstream_files(checkout):
     lock, paths, license_path = upstream_source(checkout)
-    if (not isinstance(lock, dict) or not isinstance(lock.get("revision"), str)
-            or not re.fullmatch(r"[a-f0-9]{40}", lock["revision"]) or not isinstance(lock.get("skills"), dict)
-            or "tdd" not in lock["skills"] or not isinstance(paths, dict) or paths.keys() != lock["skills"].keys()):
-        raise PreflightError("The installed upstream resolution is invalid. Rerun the Software OS installer.")
-    license_bytes = license_path.read_bytes()
-    if hashlib.sha256(license_bytes).hexdigest() != lock.get("license", {}).get("sha256"):
-        raise PreflightError(f"Pinned upstream license differs at {license_path}.")
-    files = {"LICENSE": (license_bytes, False)}
-    for name, info in lock["skills"].items():
-        if (not re.fullmatch(r"[a-z0-9-]+", name) or not isinstance(info, dict)
-                or not isinstance(paths[name], str) or not Path(paths[name]).is_absolute()):
-            raise PreflightError("Invalid upstream skill in the installed resolution.")
-        directory = Path(paths[name]).resolve()
-        contents = scan(directory)
-        digest = hashlib.sha256(json.dumps(digests(contents), sort_keys=True).encode()).hexdigest()
-        if "SKILL.md" not in contents or digest != info.get("sha256"):
-            raise PreflightError(f"Pinned upstream skill {name!r} differs at {directory}.")
-        files.update({f"{name}/{relative}": value for relative, value in contents.items()})
-    files["lock.json"] = (json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n", False)
+    if "tdd" not in paths:
+        raise PreflightError("The upstream resolution lacks the required TDD skill.")
+    try:
+        files = read_pinned_upstream(lock, paths, license_path)
+    except InstallationError as error:
+        raise PreflightError(str(error)) from error
     return lock["revision"], files
 
 

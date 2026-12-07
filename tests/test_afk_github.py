@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 
+from installation_fixtures import project_installation
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures/afk_github"
@@ -37,7 +39,7 @@ class InstalledGithubFixture:
             cwd=self.checkout, env=self.env, capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(installed.returncode, 0, installed.stderr)
-        self.reader = self.checkout / ".agents/skills/software-os/scripts/afk_github.py"
+        self.reader = project_installation(self.checkout).skill_dir / "scripts/afk_github.py"
         self.assertTrue(self.reader.is_file())
         self.assertFalse(self.reader.is_symlink())
         mock_bin = self.root / "bin"

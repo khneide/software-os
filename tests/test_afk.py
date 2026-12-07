@@ -9,6 +9,9 @@ import sys
 import tempfile
 import unittest
 
+from installation_fixtures import project_installation
+from installation import MANAGED_PATH, read_installation
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "docs" / "fixtures"
@@ -28,13 +31,15 @@ class AfkPreflightTests(unittest.TestCase):
             "--committer-date-is-author-date", FIXTURES / "v3-equipment-baseline.patch",
         )
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), BASE_SHA)
-        self.package = self.repo / ".agents/skills/software-os"
-        home = self.root / "home"
-        home.mkdir()
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.environment = {**os.environ, "HOME": str(self.home), "CODEX_HOME": str(self.home / ".codex")}
         subprocess.run(
             [sys.executable, ROOT / "scripts/install_codex.py"], cwd=self.repo, check=True, capture_output=True,
-            env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
+            env=self.environment,
         )
+        self.installation = project_installation(self.repo)
+        self.package = self.installation.skill_dir
         self.fixture = self.repo / ".scratch/v3-equipment"
         shutil.copytree(FIXTURES / "v3-equipment", self.fixture)
         self.run_dir = self.root / "run"
@@ -65,12 +70,12 @@ class AfkPreflightTests(unittest.TestCase):
         self.plan["tickets"] = [str(path.relative_to(self.repo)) for path in tickets]
         return tickets
 
-    def invoke(self, action, *arguments, checkout=None, error=None):
+    def invoke(self, action, *arguments, checkout=None, skill_dir=None, error=None):
         self.plan_file.write_text(json.dumps(self.plan), encoding="utf-8")
         result = subprocess.run(
-            [sys.executable, self.package / "scripts/afk.py", action, "--checkout",
+            [sys.executable, (skill_dir or self.package) / "scripts/afk.py", action, "--checkout",
              checkout or self.repo, "--plan", self.plan_file, *arguments],
-            capture_output=True, text=True,
+            cwd=self.repo, env=self.environment, capture_output=True, text=True,
         )
         self.assertEqual(self.git("show-ref"), self.refs)
         self.assertEqual(self.git("worktree", "list", "--porcelain"), self.worktrees)
@@ -101,11 +106,10 @@ class AfkPreflightTests(unittest.TestCase):
         self.assertFalse(definition["permissions"]["deployments"])
         self.assertEqual(definition["schema_version"], 2)
         files = definition["execution"]["files"]
-        upstream = self.package.parent / "software-os-upstream"
         for relative, source in (
             ("software-os/scripts/afk.py", self.package / "scripts/afk.py"),
             ("software-os/references/afk.md", self.package / "references/afk.md"),
-            ("upstream/tdd/SKILL.md", upstream / "tdd/SKILL.md"),
+            ("upstream/tdd/SKILL.md", self.installation.upstream_paths["tdd"] / "SKILL.md"),
         ):
             self.assertEqual(files[relative]["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
         a, b, c = definition["tickets"]
@@ -115,6 +119,79 @@ class AfkPreflightTests(unittest.TestCase):
             self.assertEqual(artifact["sha256"], hashlib.sha256(raw).hexdigest())
             self.assertEqual(artifact["markdown"].encode(), raw)
         self.assertIn("prints `1` and exits 0", b["acceptance"])
+
+    def test_launcher_and_unattended_capture_keep_the_same_effective_bundle(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        nested = self.repo / "nested"
+        nested.mkdir()
+        project_launcher = self.installation.root / "launcher/resolve.py"
+
+        def select(launcher, directory):
+            process = subprocess.run(
+                [sys.executable, "-B", launcher], cwd=directory, env=self.environment,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(process.returncode, 0, process.stderr)
+            return json.loads(process.stdout)
+
+        def check_capture(selection, scope):
+            self.assertEqual(selection["scope"], scope)
+            prepared = self.invoke("prepare", skill_dir=Path(selection["skill_dir"]))
+            execution = prepared["definition"]["execution"]
+            self.assertEqual(execution["upstream_revision"], selection["upstream_revision"])
+            for label, path in (
+                ("software-os/SKILL.md", Path(selection["entry"])),
+                ("upstream/tdd/SKILL.md", Path(selection["upstream_paths"]["tdd"]) / "SKILL.md"),
+            ):
+                self.assertEqual(execution["files"][label]["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+
+        project = select(project_launcher, nested)
+        check_capture(project, "project")
+
+        alternate_source = self.root / "global-source"
+        alternate_source.mkdir()
+        for name in ("scripts", "skills", "vendor"):
+            shutil.copytree(ROOT / name, alternate_source / name, ignore=shutil.ignore_patterns("__pycache__"))
+        global_entry = alternate_source / "skills/software-os/SKILL.md"
+        global_entry.write_text(global_entry.read_text() + "\nGlobal fixture entry.\n")
+        lock_path = alternate_source / "vendor/mattpocock-skills.lock.json"
+        lock = json.loads(lock_path.read_text())
+        lock["revision"] = "a" * 40
+        tdd = alternate_source / "vendor/mattpocock-skills" / lock["skills"]["tdd"]["path"]
+        tdd_entry = tdd / "SKILL.md"
+        tdd_entry.write_text(tdd_entry.read_text() + "\nGlobal fixture TDD stage.\n")
+        checksums = {path.relative_to(tdd).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                     for path in tdd.rglob("*") if path.is_file()}
+        lock["skills"]["tdd"]["sha256"] = hashlib.sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest()
+        lock_path.write_text(json.dumps(lock))
+        subprocess.run(
+            [sys.executable, "-B", alternate_source / "scripts/install_codex.py", "install", "--global"],
+            cwd=outside, env=self.environment, check=True, capture_output=True,
+        )
+        global_installation = read_installation(self.home / MANAGED_PATH, "global")
+        global_launcher = global_installation.root / "launcher/resolve.py"
+
+        effective_global = select(global_launcher, outside)
+        self.assertEqual(effective_global["upstream_revision"], lock["revision"])
+        grill_me = Path(effective_global["upstream_paths"]["grill-me"]) / "SKILL.md"
+        self.assertIn("name: grill-me", grill_me.read_text())
+        # A session launched outside Git keeps its bundle when execution moves to the project.
+        check_capture(effective_global, "global")
+        self.assertEqual(select(global_launcher, nested), project)
+        self.assertEqual(select(project_launcher, nested), project)
+        check_capture(project, "project")
+
+        installed_tdd = Path(effective_global["upstream_paths"]["tdd"]) / "SKILL.md"
+        installed_tdd.write_text(installed_tdd.read_text() + "\nChanged after installation.\n")
+        refusal = "Pinned upstream skill 'tdd' differs"
+        self.invoke("prepare", skill_dir=Path(effective_global["skill_dir"]), error=refusal)
+        refused = subprocess.run(
+            [sys.executable, "-B", global_launcher], cwd=outside, env=self.environment,
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(refusal, refused.stderr)
 
     def test_v3_definition_and_digest_match_pre_import_approval(self):
         baseline = json.loads((FIXTURES / "v3-equipment-approval.json").read_text(encoding="utf-8"))

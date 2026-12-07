@@ -1,4 +1,4 @@
-<!-- revision 1 -->
+<!-- revision 2 -->
 ## Software OS
 
-For development work in this repository, use the `software-os` skill. Read its `SKILL.md` from the repository's `.agents/skills/software-os/` when available, otherwise from the installed personal skill (normally `~/.agents/skills/software-os/`). Follow project-specific instructions and the user's requested scope.
+For development work in this repository, load the `software-os` skill from Codex's current skill inventory. Follow its launcher to resolve the worktree's installation or the global fallback. Apply project-specific instructions and honor the user's requested scope.

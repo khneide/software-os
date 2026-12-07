@@ -6,8 +6,8 @@ import shutil
 import subprocess
 
 from evaluate_sop import (
-    BACKLOG, FIXTURES, ROOT, check_graph, git, hashes, init_project, install, live,
-    prepare, read_json, run, write_json,
+    BACKLOG, FIXTURES, ROOT, SKILL_EXCLUDES, check_graph, git, hashes, init_project, install,
+    installed_release, live, prepare, read_json, run, write_json,
 )
 from install_codex import tree_digest
 
@@ -53,7 +53,7 @@ def bootstrap_inputs(directory, case, source, baseline):
         git(project, "config", "user.email", "software-os-pilot@example.invalid")
         git(project, "config", "commit.gpgsign", "false")
         with (project / ".git/info/exclude").open("a") as exclude:
-            exclude.write("/.agents/skills/\n")
+            exclude.write(SKILL_EXCLUDES)
         (directory / "install.txt").write_text(install(source, project))
         brief = directory / "AGREED-BRIEF.md"
     shutil.copyfile(FIXTURE / "bootstrap-brief.md", brief)
@@ -204,14 +204,13 @@ def setup(args):
             )
     prompt_file = directory / "prompt.txt"
     prompt_file.write_text(prompt + "\n")
-    installed = project / ".agents/skills"
-    resolution = read_json(installed / "software-os-upstream/software-os-resolution.json")
+    installed = installed_release(project)
     previous = read_json(directory / "inputs.json") if (directory / "inputs.json").exists() else {}
     write_json(directory / "inputs.json", {
         **previous, "case": case, "stage_entry_revision": git(project, "rev-parse", "HEAD"),
-        "upstream_revision": resolution["lock"]["revision"],
+        "upstream_revision": installed.record["lock"]["revision"],
         "software_os_revision": git(source, "rev-parse", "HEAD"),
-        "software_os_tree_sha256": tree_digest(installed / "software-os", True),
+        "software_os_tree_sha256": tree_digest(installed.skill_dir, True),
         "supplemental_inputs": hashes(directory, [prompt_file, *(
             root / name for root in (project, directory) for name in
             ("DECISIONS.md", "AGREED-BRIEF.md", "ci-receipts.json", "delivery-trace.jsonl", "delivery.md")

@@ -13,7 +13,7 @@ For a review of a proposed test, use the [test review procedure](references/inte
 
 Use this procedure when the requested default is for Codex. When the user asks to make Software OS the default here, enable enrollment. A request to update its repository instructions means refresh. A request to stop using it by default means remove enrollment. For a different target agent, explain that its repository enrollment is unverified.
 
-Read the project's existing instructions for conflicts with the requested change. From the target Git worktree, run `python3 "<skill directory>/scripts/enrollment.py" enable`, `refresh` or `remove` as requested. Resolve the script relative to this entry. It updates the worktree root's `AGENTS.md` from the bundled [enrollment text](assets/enrollment.md). Inspect the result and report which file and revision changed. The default takes effect in a fresh session.
+Read the project's existing instructions for conflicts with the requested change. Use the helper from the bundle selected at session launch, even if the target worktree differs from the launch directory. From the target worktree, run `python3 "<skill directory>/scripts/enrollment.py" enable`, `refresh` or `remove` as requested, using the directory containing this entry. The helper updates the worktree root's `AGENTS.md` from the bundled [enrollment text](assets/enrollment.md). Inspect the result and report which file and revision changed. The default takes effect in a fresh session.
 
 If the helper reports edited or ambiguous instructions, show the affected text to the owner and ask how to reconcile it. Keep the current file intact. An unenrolled repository requires an enable request before it acquires a default.
 

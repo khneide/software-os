@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ CURRENT_NAME = "current"
 RELEASES_NAME = "releases"
 RECORD_NAME = "installation.json"
 SKILL_NAME = "software-os"
+LEGACY_RESOLUTION = Path("software-os-upstream/software-os-resolution.json")
 
 
 class InstallationError(Exception):
@@ -58,7 +60,7 @@ class Installation:
 
     @property
     def current_skill_dir(self):
-        return self.root.parents[1] / CURRENT_NAME / self.record["paths"][SKILL_NAME]
+        return active_skill_directory(self.skill_dir)
 
     @property
     def upstream_paths(self):
@@ -102,14 +104,18 @@ def is_checksum(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[0-9a-f]{64}", value))
 
 
+def read_record(path):
+    if path.resolve() != path or not path.is_file():
+        raise InstallationError(f"Missing installation record at {path}.")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except (ValueError, InstallationError) as error:
+        raise InstallationError(f"Invalid installation record at {path}: {error}") from error
+
+
 def read_generation(root, scope=None):
     record_path = root / RECORD_NAME
-    if record_path.is_symlink() or not record_path.is_file():
-        raise InstallationError(f"Missing managed installation record at {record_path}.")
-    try:
-        record = json.loads(record_path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-    except (ValueError, InstallationError) as error:
-        raise InstallationError(f"Invalid installation record at {record_path}: {error}") from error
+    record = read_record(record_path)
     if (not isinstance(record, dict) or type(record.get("schema_version")) is not int
             or record["schema_version"] != 1 or record.get("scope") not in ("project", "global")
             or (scope is not None and record["scope"] != scope)
@@ -156,6 +162,24 @@ def effective_installation(directory):
     return project or read_installation(managed_root("global", directory), "global")
 
 
+def legacy_installation(checkout):
+    """Read the recorded pins used by the previous project-only installer."""
+    root = Path(checkout) / ".agents/skills"
+    resolution = root / LEGACY_RESOLUTION
+    if not resolution.exists() and not resolution.is_symlink():
+        return None
+    record = read_record(resolution)
+    if (not isinstance(record, dict) or record.keys() != {"schema_version", "lock", "paths"}
+            or record["schema_version"] != 1 or not valid_lock(record["lock"])
+            or not isinstance(record["paths"], dict) or record["paths"].keys() != record["lock"]["skills"].keys()
+            or not all(isinstance(path, str) and Path(path).is_absolute() for path in record["paths"].values())):
+        raise InstallationError(f"Invalid legacy installation record at {resolution}.")
+    return Installation(root, {
+        **record, "scope": "project", "paths": {SKILL_NAME: SKILL_NAME, **record["paths"]},
+        "license": str(LEGACY_RESOLUTION.with_name("LICENSE")),
+    })
+
+
 def generation_for_skill(skill_dir):
     # Resolve the active pointer without dereferencing an editable skill directory.
     generation = skill_dir.parent.resolve()
@@ -183,6 +207,41 @@ def active_skill_directory(skill_dir):
     return generation.parents[1] / CURRENT_NAME / skill_dir.name
 
 
+def scan_files(root, *, ignore_cache=False):
+    """Read ordinary bundle files without following links within the tree."""
+    if not root.is_dir() or root.resolve() != root:
+        raise InstallationError(f"Expected a canonical bundle directory at {root}.")
+    files = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if ignore_cache and ("__pycache__" in relative.parts or path.suffix == ".pyc"):
+            continue
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise InstallationError(f"Expected an ordinary bundle file or directory at {path}.")
+        if path.is_file():
+            files[relative.as_posix()] = path.read_bytes(), bool(path.stat().st_mode & 0o111)
+    return files
+
+
+def read_pinned_upstream(lock, paths, license_path):
+    if not valid_lock(lock) or paths.keys() != lock["skills"].keys():
+        raise InstallationError("The upstream resolution is invalid. Rerun the Software OS installer.")
+    license_bytes = license_path.read_bytes()
+    if sha256(license_bytes).hexdigest() != lock["license"]["sha256"]:
+        raise InstallationError(f"Pinned upstream license differs at {license_path}.")
+    files = {"LICENSE": (license_bytes, False)}
+    for name, info in lock["skills"].items():
+        directory = paths[name].resolve()
+        contents = scan_files(directory)
+        checksums = {relative: sha256(data).hexdigest() for relative, (data, _) in contents.items()}
+        digest = sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest()
+        if "SKILL.md" not in contents or digest != info["sha256"]:
+            raise InstallationError(f"Pinned upstream skill {name!r} differs at {directory}.")
+        files.update({f"{name}/{relative}": value for relative, value in contents.items()})
+    files["lock.json"] = (json.dumps(lock, sort_keys=True, indent=2).encode() + b"\n", False)
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path.cwd(), help="Codex launch directory")
@@ -191,6 +250,7 @@ def main():
         installation = effective_installation(args.directory)
         if installation is None:
             raise InstallationError("No managed Software OS installation is available here.")
+        read_pinned_upstream(installation.record["lock"], installation.upstream_paths, installation.license_path)
     except (InstallationError, OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({

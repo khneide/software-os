@@ -12,6 +12,8 @@ import unittest
 
 import test_afk_coordinator as integration_tests
 from afk_worker import create_worktree, local_git, run_process
+from installation import RECORD_NAME
+from installation_fixtures import project_installation
 
 
 CHILD = """
@@ -321,8 +323,9 @@ class RecoveryTests(unittest.TestCase):
             env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
             check=True, capture_output=True,
         )
-        scripts = self.checkout / ".agents/skills/software-os/scripts"
-        current = scripts / "afk.py"
+        installation = project_installation(self.checkout)
+        scripts = installation.skill_dir / "scripts"
+        current = installation.current_skill_dir / "scripts/afk.py"
 
         def cli(action, *args, plan=None):
             return subprocess.run(
@@ -390,11 +393,10 @@ class ReleaseB:
 
 CodexAdapter = ReleaseB
 """)
-        upstream = scripts.parents[1] / "software-os-upstream"
-        tdd = upstream / "tdd"
+        tdd = installation.upstream_paths["tdd"]
         notes = tdd / "tests.md"
         notes.write_text(notes.read_text() + "\nRelease B fixture guidance.\n")
-        resolution = upstream / "software-os-resolution.json"
+        resolution = installation.root / RECORD_NAME
         record = json.loads(resolution.read_text())
         checksums = {path.relative_to(tdd).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                      for path in tdd.rglob("*") if path.is_file()}

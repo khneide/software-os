@@ -16,7 +16,7 @@ Start from the agreed [project brief](discovery.md#new-project-discovery). Resol
 
 1. Resolve the destination independently of the launch checkout. Before writing, check the actual path, including symlink destinations and hidden entries, and check whether it or its nearest existing ancestor is in Git. An existing project uses its own workflow. Preserve unrelated files and resolve any conflict if the target is inside another repository or points somewhere unexpected. For a partial bootstrap, reconcile known files, Git state and the recorded next action before resuming.
 2. Write the prerequisites and exact setup, start and check commands with their working directory in the README or equivalent. Exercise the runnable baseline. Keep local data, generated files and credentials out of version control. Record choices and their rationale in the project's own docs. If a choice affects only publication or CI, finish the authorized local work and report the remaining dependency.
-3. Repository enrollment is a separate opt-in. If the session started in an installed launch checkout, resolve the pinned skills from that installation using the [upstream stage procedure](discovery.md#run-an-installed-upstream-stage). Give their project inspection and operations the new target as working directory.
+3. Repository enrollment is a separate opt-in. Keep the Software OS entry and pinned upstream paths resolved at session launch. Use the [upstream stage procedure](discovery.md#run-an-installed-upstream-stage) with that bundle through planning, delivery and any authorized enrollment. Run project inspection and operations from the new target.
 
 ## Plan and deliver
 

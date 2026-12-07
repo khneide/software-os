@@ -21,7 +21,7 @@ A standalone GitHub issue can supply a bounded bug fix, refactor or other code c
 
 For a live import, follow the [GitHub connection procedure](github.md). Use the repository in the requested issue URL, confirm the login and Issues read access, and continue with the same issue selection. The selected credential applies to every request, page and retry of the capture. Local Markdown and recovery from approved snapshots skip GitHub setup.
 
-Resolve `skill_dir` relative to the installed skill entry and `checkout` to the root of the target checkout. Set `ready_label` to the project's mapped label for `ready-for-agent`, using the default role name when the project has no override. Run the importer with the requested issue URL or spec and ticket selection.
+Set `skill_dir` to the directory containing the selected Software OS entry and `checkout` to the root of the target checkout. Set `ready_label` to the project's mapped label for `ready-for-agent`, using the default role name when the project has no override. Run the importer with the requested issue URL or spec and ticket selection.
 
 ```sh
 python3 "$skill_dir/scripts/afk_github.py" --checkout "$checkout" \
@@ -70,13 +70,13 @@ Create a JSON draft at an owner-approved location. Use the exact checkout root a
 
 The checkout must be on the named base branch at the pinned commit. Choose unused local refs and a fresh canonical run directory outside the registered worktrees, with an existing writable parent. The run directory reserves separate `artifacts` and `worktrees` locations. The approved profile assigns Git operations to the local host, limits worker writes to their assigned worktree, and excludes remote writes and deployments.
 
-Resolve the script relative to the installed skill entry. Run this command with the actual paths.
+Use the `skill_dir` selected at session launch and the actual target checkout and plan paths.
 
 ```sh
 python3 "$skill_dir/scripts/afk.py" prepare --checkout "$checkout" --plan "$plan"
 ```
 
-The result contains the resolved definition and its `approval_sha256`. New definitions use schema 2 and include pinned UTF-8 Markdown snapshots, the dependency graph, exact check arguments, and an execution manifest. The manifest identifies the upstream revision and hashes the Software OS procedure, adapter, and resolved upstream skill files. Use the project installer to record the pinned upstream paths, including any matching skills it reuses. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the named inputs and prints its result.
+The result contains the resolved definition and its `approval_sha256`. New definitions use schema 2 and include pinned UTF-8 Markdown snapshots, the dependency graph, exact check arguments, and an execution manifest. The manifest identifies the upstream revision and hashes the procedure, adapter, and upstream files from the selected Software OS bundle. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the named inputs and prints its result.
 
 ## Obtain and verify approval
 
@@ -111,7 +111,7 @@ python3 "$skill_dir/scripts/afk.py" resume --checkout "$checkout" --plan "$plan"
   --approval "$owner_approved_digest"
 ```
 
-Use the installed entry point to resume, including after replacing a copied install or changing a development link. It checks the owner digest against the journal, verifies the retained execution files, and selects that release to resolve the current inputs and reconcile Git. The original deadline, attempt allowances, and check arguments still apply. Schema-1 journals use the legacy reader and original digest.
+Use the current Software OS entry point to resume, including after upgrading the installation. It checks the owner digest against the journal, verifies the retained execution files, and selects that release to resolve the current inputs and reconcile Git. The original deadline, attempt allowances, and check arguments still apply. Schema-1 journals use the legacy reader and original digest.
 
 Host guard isolation applies to runs prepared with the updated installation. A schema-2 run approved with an earlier guard keeps that guard in its retained bundle. Preserve the old run directory, journal, artifacts, worktrees, and refs together. Review its handback and refs with the owner to choose a base that includes any accepted work to carry forward. In the new backlog inputs, record any prerequisites already satisfied by that base. Prepare a new plan for the remaining tickets with the updated installation, a fresh run directory, and unused refs. Obtain explicit approval of the new digest before launch. Keep the old bundle intact under its original digest.
 

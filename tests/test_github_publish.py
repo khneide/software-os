@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from installation_fixtures import project_installation
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK_REPO = "company/equipment"
@@ -85,7 +87,7 @@ class InstalledGitHubPublicationTests(unittest.TestCase):
                         [sys.executable, ROOT / "scripts/install_codex.py"]):
             result = subprocess.run(command, cwd=checkout, env=self.env, capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.publisher = checkout / ".agents/skills/software-os/scripts/github_publish.py"
+        self.publisher = project_installation(checkout).skill_dir / "scripts/github_publish.py"
         self.assertFalse(self.publisher.is_symlink())
         self.checkout = checkout
 

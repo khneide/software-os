@@ -31,7 +31,7 @@ For a GitHub tracker, resolve the explicit configured GitHub.com repository and 
 
 For first-time GitHub tracker configuration, follow the pinned setup stage for local guidance and record the confirmed `OWNER/REPO` in `docs/agents/issue-tracker.md`. Use the connection helper's `verify` with that repository and the selected connection for the setup access check. If the repository lacks labels agreed for the setup, get the owner's approval for their names and repository, then guide the owner through creating them on that repository's Issues labels page while signed in as the intended account. Resume planning after setup. The publication adapter checks the mapped ready label before creating any issues.
 
-Resolve `skill_dir` relative to the installed Software OS entry. Set `repo` to the source `OWNER/REPO`, `issue_number` to the issue number, and `connection` to the selected reference. For a GitHub input to `to-spec` or `to-tickets`, read its full issue body and comments through the adapter.
+Set `skill_dir` to the directory containing the selected Software OS entry. Set `repo` to the source `OWNER/REPO`, `issue_number` to the issue number, and `connection` to the selected reference. For a GitHub input to `to-spec` or `to-tickets`, read its full issue body and comments through the adapter.
 
 ```sh
 python3 "$skill_dir/scripts/github_publish.py" read \
@@ -76,9 +76,9 @@ Return the verified issue URLs and authors from the receipt. Check the published
 
 ### Run an installed upstream stage
 
-Use the pinned skill that the Software OS installer exposed. On a host with a skill invocation tool, call it. In Codex without such a tool, open the selected installed `SKILL.md` as instructions and carry it out in the current conversation, keeping the outcome, permissions and stopping point from this procedure. For a nested skill call in that file, use the same method for the named dependency and read any linked resource from its installed directory.
+Use the `upstream_paths` mapping returned by the Software OS launcher. Open `SKILL.md` in the mapped directory for the requested stage and follow it within the outcome, permissions and stopping point from this procedure. On a host that can invoke a skill by its exact path, use that path for the invocation. Open linked resources relative to that skill's directory.
 
-For a standard copied or linked installation, find the entry at `.agents/skills/software-os-upstream/<name>/SKILL.md` relative to the Git root where Software OS was installed for the session. For pre-repository discovery, this is the launch checkout. If the installer reused a matching skill elsewhere, use its path from Codex's skill inventory or the installer output. If the pinned copy cannot be resolved, report the missing stage.
+Use the same mapping for a nested skill call. Give any delegated worker the exact pinned path and the mapping it needs for further calls. Keep these paths when changing project directories or worktrees. If a pinned entry is missing, report the stage and the expected path.
 
 ## New-project discovery
 

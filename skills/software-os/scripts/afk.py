@@ -589,7 +589,7 @@ def resume_record(checkout, plan_file, approval):
 def execute(args):
     from functools import partial
 
-    from afk_bundle import RETAINED_ENTRY, verify
+    from afk_bundle import RETAINED_ENTRY, resume_entry_path, verify
 
     _, directory = planned_location(args.checkout, args.plan)
     current = Path(__file__).resolve()
@@ -607,7 +607,7 @@ def execute(args):
         entry = verify(definition) if definition["schema_version"] == 2 else current
     if entry != current:
         environment = offline_environment()
-        environment["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(Path(__file__).absolute())
+        environment["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(resume_entry_path())
         os.execve(sys.executable, [
             sys.executable, "-E", "-S", "-B", str(entry), args.action,
             "--checkout", args.checkout, "--plan", str(args.plan), "--approval", args.approval,

@@ -10,6 +10,8 @@ import unittest
 
 import test_afk_recovery as recovery
 from afk_worker import local_git
+from installation_fixtures import project_installation
+from installation import legacy_installation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,12 +136,9 @@ class UpstreamUpdateTests(unittest.TestCase):
         self.assertNotEqual(a["revision"], b["revision"])
         path = self.configure_tracker()
         config = path.read_bytes()
-        skills = self.checkout / ".agents/skills"
-        scripts = skills / "software-os/scripts"
-
-        def install(source, archived=None):
+        def install(source, lock, archived=None):
             if archived:
-                (skills / "software-os-upstream").rename(self.root / archived)
+                (self.checkout / ".agents").rename(self.root / archived)
             isolated = self.root / "discovery"
             isolated.mkdir(exist_ok=True)
             runner = (
@@ -153,7 +152,10 @@ class UpstreamUpdateTests(unittest.TestCase):
             subprocess.run([sys.executable, "-B", "-c", runner, isolated, source / "scripts/install_codex.py"],
                            cwd=self.checkout, env=env, check=True, capture_output=True)
             self.assertEqual(path.read_bytes(), config)
-            return json.loads((skills / "software-os-upstream/software-os-resolution.json").read_text())["lock"]
+            # Historical source checkouts use the installer that shipped with them.
+            installed = project_installation(self.checkout) or legacy_installation(self.checkout)
+            self.assertEqual(installed.record["lock"], lock)
+            return installed.skill_dir / "scripts"
 
         def prepare():
             result = subprocess.run(
@@ -163,9 +165,9 @@ class UpstreamUpdateTests(unittest.TestCase):
             )
             return json.loads(result.stdout)
 
-        self.assertEqual(install(prior), a)
+        scripts = install(prior, a)
         self.assertEqual(prepare()["definition"]["execution"]["upstream_revision"], a["revision"])
-        self.assertEqual(install(candidate, "verified-install"), b)
+        scripts = install(candidate, b, "verified-install")
         prepared = prepare()
         self.assertEqual(prepared["definition"]["execution"]["upstream_revision"], b["revision"])
         self.approval = prepared["approval_sha256"]
@@ -173,7 +175,7 @@ class UpstreamUpdateTests(unittest.TestCase):
         interrupted = self.read_state()
         first_commit, = self.moves()
         self.assertEqual(interrupted["tickets"]["a"]["attempts"][0]["phase"], "pending_integration")
-        self.assertEqual(install(prior, "candidate-install"), a)
+        scripts = install(prior, a, "candidate-install")
 
         # Inspect the installed CLI's real selection at the exec boundary. The same
         # retained executable is then driven via the deterministic test adapter.

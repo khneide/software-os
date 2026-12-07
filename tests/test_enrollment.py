@@ -71,7 +71,9 @@ class EnrollmentTests(unittest.TestCase):
         self.doc.write_bytes(enrolled)
         template = self.package / "assets/enrollment.md"
         first = template.read_bytes()
-        second = first.replace(b"revision 1", b"revision 2") + b"New release instruction.\n"
+        header, _, body = first.partition(b"\n")
+        revision = int(header.removeprefix(b"<!-- revision ").removesuffix(b" -->"))
+        second = b"<!-- revision %d -->\n" % (revision + 1) + body + b"New release instruction.\n"
         template.write_bytes(second)
         self.invoke("enable")
         self.assertEqual(self.doc.read_bytes(), enrolled)

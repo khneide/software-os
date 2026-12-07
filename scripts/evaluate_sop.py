@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from install_codex import load_bundle, tree_digest
+from installation import InstallationError, MANAGED_PATH, effective_installation, legacy_installation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ SEED = "04ddd5d901c44c436d2c614ab8f49b1f75b7e275"
 P_LIMIT = "a8a6fbec4e0e866d6d779b10889bb4f5567e70eb"
 FOCUSED = ("./node_modules/.bin/ava", "test.js", "--match=limitFunction exposes live read-only counts")
 BACKLOG = ".scratch/count"
+SKILL_EXCLUDES = f"/.agents/skills/\n/{MANAGED_PATH.as_posix()}/\n"
 GRAPH = {
     "01-total-count": [],
     "02-filtered-count": ["01-total-count"],
@@ -74,7 +76,7 @@ def init_project(project):
     git(project, "config", "user.email", "software-os-pilot@example.invalid")
     git(project, "config", "commit.gpgsign", "false")
     git(project, "config", "core.hooksPath", ".git/disabled-hooks")
-    (project / ".git" / "info" / "exclude").write_text("/.agents/skills/\n/__pycache__/\n")
+    (project / ".git" / "info" / "exclude").write_text(SKILL_EXCLUDES + "/__pycache__/\n")
 
 
 def install(source, project):
@@ -94,6 +96,17 @@ def install(source, project):
                str(source / "scripts" / "install_codex.py"), env=environment).stdout
 
 
+def installed_release(project):
+    try:
+        release = effective_installation(project)
+        if release is None or release.record["scope"] == "global":
+            release = legacy_installation(project) or release
+    except InstallationError as error:
+        raise EvaluationError(str(error)) from error
+    require(release is not None, f"No managed Software OS installation is available at {project}.")
+    return release
+
+
 def prepare(source, directory, case):
     directory = directory.resolve()
     directory.mkdir()
@@ -104,8 +117,8 @@ def prepare(source, directory, case):
     check = run(project, "sh", "./ci/check.sh")
     (directory / "baseline.txt").write_text(check.stdout + check.stderr)
     (directory / "install.txt").write_text(install(source, project))
-    installed = project / ".agents" / "skills"
-    setup = installed / "software-os-upstream" / "setup-matt-pocock-skills"
+    installed = installed_release(project)
+    setup = installed.upstream_paths["setup-matt-pocock-skills"]
     tracker = project / "docs" / "agents"
     tracker.mkdir(parents=True)
     for name in ("issue-tracker-local.md", "triage-labels.md", "domain.md"):
@@ -133,10 +146,10 @@ def prepare(source, directory, case):
              "GIT_COMMITTER_DATE": "2026-12-05T20:30:00-08:00"}
     run(project, "git", "commit", "-qm", "Configure disposable Software OS evaluation",
         env={**os.environ, **clock})
-    installed_resolution = read_json(installed / "software-os-upstream" / "software-os-resolution.json")
-    bundle, _, lock = load_bundle(source, installed)
-    require(installed_resolution["lock"] == lock, "installer selected a different lock")
-    for name, (_, path, expected) in bundle.items():
+    bundle, _, lock = load_bundle(source, installed.root)
+    require(installed.record["lock"] == lock, "installer selected a different lock")
+    for name, path in {"software-os": installed.skill_dir, **installed.upstream_paths}.items():
+        expected = bundle[name][2]
         require(tree_digest(path, name == "software-os") == expected, f"installed {name} differs")
     write_json(directory / "inputs.json", {
         "case": case,
@@ -171,12 +184,12 @@ def prepare_interruption(source, directory, p_limit):
     (directory / "red.txt").write_text(check.stdout + check.stderr)
     require(check.returncode == 1 and "undefined" in check.stdout + check.stderr,
             "interruption fixture did not reproduce the recorded red checkpoint")
-    installed = project / ".agents/skills"
-    lock = read_json(installed / "software-os-upstream/software-os-resolution.json")["lock"]
+    installed = installed_release(project)
+    lock = installed.record["lock"]
     write_json(directory / "inputs.json", {
         "case": "interruption", "project_revision": P_LIMIT, "upstream_revision": lock["revision"],
         "software_os_revision": git(source, "rev-parse", "HEAD"),
-        "software_os_tree_sha256": tree_digest(installed / "software-os", True),
+        "software_os_tree_sha256": tree_digest(installed.skill_dir, True),
         "inputs": hashes(project, [handoff, instructions, project / "test.js"]),
     })
 
@@ -219,7 +232,7 @@ def check_graph(project, expected=GRAPH):
         "run_dir": str(project.parent / "afk-run"),
         "limits": {"attempts_per_ticket": 2, "runtime_seconds": 1800},
     })
-    helper = project / ".agents" / "skills" / "software-os" / "scripts" / "afk.py"
+    helper = installed_release(project).skill_dir / "scripts" / "afk.py"
     before = git(project, "for-each-ref")
     prepared = run(project, sys.executable, str(helper), "prepare", "--checkout", str(project),
                    "--plan", str(draft), check=False)
