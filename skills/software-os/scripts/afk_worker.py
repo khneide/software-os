@@ -25,6 +25,12 @@ MODEL_REROUTE = re.compile(r"model rerouted: \S+ -> (\S+) \(.*\)", re.DOTALL)
 MODEL_STOP = "model_selection_failed"
 MODEL_EVIDENCE_FIELDS = ("requested_model", "requested_reasoning_effort", "effective_model",
                          "effective_reasoning_effort", "dispatch_error")
+REPORTING_GUIDANCE = (
+    "Lead with your result. Include only what your parent needs to decide, verify, or continue. "
+    "Point to the exact evidence when it matters. Flag a blocker or uncertainty that could change the next step. "
+    "On a channel that supports progress messages, interrupt the parent only for a blocker, a needed decision, "
+    "or a finding that changes the plan. Pass this direction to any agent you are assigned to start. "
+)
 WORKER_DECISION_PROPERTIES = {
     "outcome": {"type": "string", "enum": ["completed", "blocked"]},
     "reason": {"type": "string"},
@@ -186,10 +192,12 @@ def assignment(definition, attempt):
         "the documented behavior directly. Keep temporary output in the assigned scratch "
         "directory. Git metadata, other directories, network calls, and external side effects are outside the "
         "assignment. Stop and report a blocker if a required action is denied or the scope is ambiguous. "
-        "Return a JSON decision with outcome and reason. Use completed only when the ticket is fully "
-        "implemented and verified. In the reason, report the edited files and checks actually run. "
-        "Use blocked with a nonblank reason when you need owner input or cannot finish, even if you "
-        "already edited files.\n\n" + json.dumps(inputs, ensure_ascii=True, indent=2)
+        f"{REPORTING_GUIDANCE}"
+        "Report through the final JSON decision with outcome and reason. Use completed only when the ticket is fully "
+        "implemented and verified. In the reason, lead with what changed, name the edited files and checks actually "
+        "run, and give the check results. Use blocked with a nonblank reason when you need owner input or cannot "
+        "finish, even if you already edited files. Lead with what prevented completion and include any action needed "
+        "from the owner, then report edits and checks you actually made.\n\n" + json.dumps(inputs, ensure_ascii=True, indent=2)
     )
 
 

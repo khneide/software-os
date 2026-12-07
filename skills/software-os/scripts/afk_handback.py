@@ -24,6 +24,7 @@ from afk_worker import (
     CodexAdapter,
     MODEL_EVIDENCE_FIELDS,
     NativeDispatchError,
+    REPORTING_GUIDANCE,
     WorkerError,
     create_worktree,
     local_git,
@@ -49,6 +50,11 @@ REVIEW_GUIDANCE = (
     "Leave tests, builds, and application execution to the project check stage. Report actual blockers, "
     "including unrelated edits and regressions. Requirements assigned to unfinished tickets or outside the "
     "approved tickets are context only. Return a blocked verdict if the assigned change cannot be assessed. "
+    f"{REPORTING_GUIDANCE}"
+    "Use the final JSON response for the verdict, summary, blockers, and exact evidence identifiers. "
+    "Lead the summary with the finding that determines the verdict. Give the exact location or check result "
+    "that supports it. For each blocker, state what prevents verification and what is needed to proceed. "
+    "Use an empty blockers list when the review passes. "
 )
 SLICE_GUIDANCE = (
     "Review the exact patch bytes supplied in patch_content at the stated offset and length. "
@@ -208,7 +214,8 @@ class CodexReviewer(CodexAdapter):
                 raise WorkerError("The review verdict did not match the delivered patch and revision.")
             turn.update(answer_fields)
             if not passing_turn(turn, binding):
-                raise WorkerError(f"Independent review blocked at {artifacts.name}. See its verdict and blockers.")
+                blocker = next((item for item in turn["blockers"] if item.strip()), turn["summary"])
+                raise WorkerError(f"Independent review blocked. {blocker}")
             if (local_git(worktree, "rev-parse", "HEAD") != binding["revision"]
                     or local_git(worktree, "status", "--porcelain", "--untracked-files=no")):
                 raise WorkerError("The review worktree did not preserve the exact integrated revision.")
@@ -399,6 +406,12 @@ def github_source(snapshot):
     return issue, authority, number
 
 
+def markdown_reason(reason):
+    """Display a recorded reason as inline text and keep its original form in JSON."""
+    line = " ".join(part.strip() for part in reason.splitlines() if part.strip())
+    return re.sub(r"([\\`*_\[\]<>~&#])", r"\\\1", line)
+
+
 def github_handback(report, definition):
     sources = {
         ticket["id"]: github_source(ticket)
@@ -409,18 +422,22 @@ def github_handback(report, definition):
         return None
 
     scope = github_source(definition["spec"])
-    lines = [
-        "# AFK handback", "",
-        f"Run `{report['run_id']}` is **{report['status']}**.", "",
-        f"Approval digest `{report['approval_sha256']}`", "",
-        f"Last verified integration SHA `{report['last_verified_sha']}`", "",
-    ]
-    ticket_urls = {source[0].rstrip("/").casefold() for source in sources.values() if source}
-    if scope and scope[0].rstrip("/").casefold() not in ticket_urls:
-        lines.extend([f"Scope. [GitHub spec #{scope[2]}]({scope[0]})", ""])
+    outcome = {
+        "verified": "The run passed final verification.",
+        "partial": "The run completed part of the approved work.",
+        "paused": "The run paused.",
+        "awaiting_verification": "The run is awaiting final verification.",
+    }[report["status"]]
+    lines = ["# AFK handback", "", outcome, ""]
+    if report["reason"]:
+        lines.extend([markdown_reason(report["reason"]), ""])
     lines.extend(["## Ticket outcomes", ""])
     for ticket in report["tickets"]:
-        line = f"- `{ticket['id']}` is **{ticket['status']}**"
+        status = ticket["status"].replace("_", " ").capitalize()
+        line = f"- **{status}.**"
+        if ticket["reason"]:
+            line += f" {markdown_reason(ticket['reason'])}"
+        line += f" Ticket `{ticket['id']}`"
         if ticket["accepted_commit"]:
             line += f" at `{ticket['accepted_commit']}`"
         line += "."
@@ -430,7 +447,16 @@ def github_handback(report, definition):
             if authority != issue:
                 line += f" · [Agent Brief]({authority})"
         lines.append(line)
-    lines.extend(["", "[Complete handback with checks and review](handback.json)", ""])
+    lines.extend(["", "## Run evidence", ""])
+    ticket_urls = {source[0].rstrip("/").casefold() for source in sources.values() if source}
+    if scope and scope[0].rstrip("/").casefold() not in ticket_urls:
+        lines.extend([f"Scope. [GitHub spec #{scope[2]}]({scope[0]})", ""])
+    lines.extend([
+        f"Run ID `{report['run_id']}`", "",
+        f"Approval digest `{report['approval_sha256']}`", "",
+        f"Last verified integration SHA `{report['last_verified_sha']}`", "",
+        "[Complete handback with checks and review](handback.json)", "",
+    ])
     return "\n".join(lines)
 
 

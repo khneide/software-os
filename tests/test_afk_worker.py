@@ -15,7 +15,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/software-os/scripts"))
 import afk
-from afk_worker import CodexAdapter, PROCESS_GUARD, SCRATCH, WorkerError, create_worktree, local_git, run_process
+from afk_worker import (
+    CodexAdapter, PROCESS_GUARD, REPORTING_GUIDANCE, SCRATCH, WorkerError, create_worktree, local_git, run_process,
+)
 
 
 class WorkerTests(unittest.TestCase):
@@ -85,6 +87,12 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("Selected assignment", prompt)
         self.assertIn("Public requirements", prompt)
         self.assertNotIn("Private unrelated ticket", prompt)
+        guidance, _ = prompt.split("\n\n", 1)
+        entry = (ROOT / "skills/software-os/SKILL.md").read_text()
+        self.assertIn(f"> {REPORTING_GUIDANCE.strip()}\n", entry)
+        self.assertIn(REPORTING_GUIDANCE, guidance)
+        self.assertIn("Report through the final JSON decision with outcome and reason.", guidance)
+        self.assertIn("name the edited files and checks actually run, and give the check results", guidance)
         candidate = Path(receipt["candidate_patch"]).read_bytes()
         expected = subprocess.check_output([
             "git", "-C", receipt["worktree"], "diff", "--cached", "--binary", "--full-index",
@@ -278,6 +286,8 @@ class WorkerTests(unittest.TestCase):
         receipt = self.execute(answer=json.dumps(decision))
         self.assert_unstaged_blocker(receipt, decision["reason"])
         self.assertEqual(receipt["decision"], decision)
+        guidance, _ = Path(receipt["assignment"]).read_text().split("\n\n", 1)
+        self.assertIn("Lead with what prevented completion and include any action needed from the owner", guidance)
 
     def test_unusable_worker_decisions_are_persisted_as_blockers(self):
         cases = (

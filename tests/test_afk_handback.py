@@ -17,7 +17,7 @@ from afk_github_snapshot import publish
 from afk_handback import CodexReviewer, write_handback
 from afk_recovery import resume
 from afk_review import PATCH_SLICE_BYTES, REVIEW_ASSIGNMENT_BYTES, patch_slices, review_coverage
-from afk_worker import local_git, write_receipt
+from afk_worker import REPORTING_GUIDANCE, local_git, write_receipt
 
 
 class RecordingReviewer(CodexReviewer):
@@ -238,6 +238,14 @@ class HandbackTests(unittest.TestCase):
         requested = {"requested_model": "gpt-6.2-sol", "requested_reasoning_effort": "medium"}
         for path in paths:
             turn = json.loads(path.read_text())
+            guidance, _ = Path(turn["assignment"]).read_text().split("\n\n", 1)
+            self.assertIn(REPORTING_GUIDANCE, guidance)
+            self.assertIn("Use the final JSON response for the verdict, summary, blockers, and exact evidence identifiers.",
+                          guidance)
+            self.assertIn("Lead the summary with the finding that determines the verdict.", guidance)
+            self.assertIn("state what prevents verification and what is needed to proceed", guidance)
+            if path.parent.name == "synthesis":
+                self.assertIn("Make an independent verdict on the entire integrated change", guidance)
             self.assertEqual({name: turn[name] for name in requested}, requested)
             self.assertIn('permissions.software-os-afk.filesystem={":root"="read"}', turn["argv"])
             index = turn["argv"].index("--model")
@@ -373,8 +381,11 @@ class HandbackTests(unittest.TestCase):
         self.assertEqual(self.report(self.launch())["status"], "awaiting_verification")
 
     def test_blocked_or_timed_out_review_remains_incomplete(self):
+        self.github_backlog()
+        blocker = "The proposed config removes the required `data_dir` setting. Keep it for existing installs."
+
         def block(assignment, answer, events, result):
-            answer.update(verdict="blocked", blockers=["Could not assess compatibility."])
+            answer.update(verdict="blocked", blockers=[blocker])
 
         def deadlined(assignment, answer, events, result):
             result.update(timed_out=True, exit_code=None)
@@ -382,7 +393,12 @@ class HandbackTests(unittest.TestCase):
         self.reviewer.alter_answer = block
         blocked = self.report(self.launch())
         self.assertEqual(blocked["status"], "awaiting_verification")
-        self.assertIn("blocked", blocked["reason"])
+        self.assertEqual(blocked["reason"], f"Independent review blocked. {blocker}")
+        markdown = Path(blocked["handback_markdown"]).read_text()
+        reason = r"The proposed config removes the required \`data\_dir\` setting. Keep it for existing installs."
+        self.assertLess(markdown.index(reason), markdown.index(blocked["approval_sha256"]))
+        turn = Path(blocked["verification"]["review"]["receipt"]).parent / "slice-000001/receipt.json"
+        self.assertEqual(json.loads(turn.read_text())["blockers"], [blocker])
         self.reviewer.alter_answer = deadlined
         expired = self.report(self.resume())
         self.assertEqual(expired["status"], "awaiting_verification")
@@ -424,9 +440,13 @@ class HandbackTests(unittest.TestCase):
         markdown = path.read_text()
         self.assertEqual(result["status"], "verified")
         self.assertEqual(result["handback_markdown"], str(path))
+        self.assertTrue(markdown.startswith("# AFK handback\n\nThe run passed final verification.\n\n"))
         self.assertEqual(markdown.count(f"({issues}/57)"), 1)
         self.assertIn(f"[Agent Brief]({issues}/57#issuecomment-70)", markdown)
-        self.assertIn(f"**verified** at `{result['integration_sha']}`", markdown)
+        ticket, = result["tickets"]
+        self.assertIn(f"**Verified.** Ticket `{ticket['id']}` at `{result['integration_sha']}`", markdown)
+        self.assertIn(f"Approval digest `{result['approval_sha256']}`", markdown)
+        self.assertIn(f"Last verified integration SHA `{result['last_verified_sha']}`", markdown)
         self.assertIn("(handback.json)", markdown)
         journal = Path(result["journal"]).read_bytes()
         path.unlink()
@@ -438,12 +458,23 @@ class HandbackTests(unittest.TestCase):
         issues = self.github_backlog(feature=True)
         self.fail_checks("43-github-9043-1-candidate-checks", "43-github-9043-2-candidate-checks")
         result = self.report(self.launch())
-        markdown = Path(result["handback_markdown"]).read_text()
+        path = Path(result["handback_markdown"])
+        markdown = path.read_text()
+        first, dependent, verified = result["tickets"]
+        self.assertTrue(markdown.startswith("# AFK handback\n\nThe run completed part of the approved work.\n\n"))
         self.assertIn(f"[GitHub spec #42]({issues}/42)", markdown)
         self.assertIn(
-            f"**blocked**. [GitHub issue #44]({issues}/44) · [Agent Brief]({issues}/44#issuecomment-70)", markdown,
+            f"**Blocked.** {dependent['reason']} Ticket `{dependent['id']}`. [GitHub issue #44]({issues}/44)"
+            f" · [Agent Brief]({issues}/44#issuecomment-70)", markdown,
         )
-        self.assertIn(f"**verified** at `{result['integration_sha']}`. [GitHub issue #45]({issues}/45)", markdown)
+        self.assertIn(f"**Verified.** Ticket `{verified['id']}` at `{result['integration_sha']}`. "
+                      f"[GitHub issue #45]({issues}/45)", markdown)
+        self.assertEqual(first["reason"], "Checks failed on the candidate SHA.")
+        self.assertLess(markdown.index(first["reason"]), markdown.index(f"Ticket `{first['id']}`"))
+        self.assertLess(markdown.index(dependent["reason"]), markdown.index(result["run_id"]))
+        self.assertEqual(self.report(self.resume()), result)
+        self.assertEqual(path.read_text(), markdown)
+        self.assertEqual(len(self.reviewer.calls), 1)
 
     def test_real_failing_final_command_precludes_success_and_can_resume(self):
         self.fail_checks("final-checks-1")
