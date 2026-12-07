@@ -90,6 +90,8 @@ Use the [installed upstream procedure](discovery.md#run-an-installed-upstream-st
 | --- | --- | --- | --- | --- |
 | Review the change | Requested diff and scope, governing repository standards and linked issue or spec | Run pinned `code-review` when requested or when the scope or project calls for independent review. Use the local acceptance record when there is no tracker spec. | Findings against standards and requested behavior in the session or authorized review destination | Match findings to the reviewed diff and requirements. A review-only request ends with findings. An implementation request addresses applicable findings and reruns affected checks. |
 
+Give both reviewers the full reporting direction from the [communication standard](../SKILL.md#communication) with their upstream briefs. Keep the Standards and Spec findings separate in the report. Each material finding names the affected location, the relevant rule or requirement, and the consequence that warrants action.
+
 ## Verification and handback
 
 | Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |
