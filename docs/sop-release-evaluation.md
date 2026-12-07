@@ -2,6 +2,50 @@
 
 The Stage 6 candidate is Software OS `f630a0542319ce47e28f36ce0e276e8250b928cb` with Matt Pocock's skills at `f72828b1963140a33111a18bb3c4c64ebac305bc`. The pilots used fresh copied installations in disposable Git checkouts on macOS with Codex CLI `0.174.0`. The installed Software OS tree digest was `5f1ea63fec3269e7a2073e9e4844a10cd2315769d3d901e6bd9a6ccb1bd98f0a`. [Implementation plan](sop-integration-plan.md#stage-6-verify-the-installed-release) · [Upstream lock](../vendor/mattpocock-skills.lock.json)
 
+## Model and reasoning effort selection
+
+Candidate `b4ef2abcd13d72146b7e0ef8329c902e6594c922` installed as a stable project copy with Codex CLI `0.174.0` on macOS arm64 and Python `3.9.6`. The installation reported bundle digest `35e2113ff0d57acbf0b71f3789fa8e8162c3439e347cb2ca00a63fec65d7d35a` and upstream revision `f72828b1963140a33111a18bb3c4c64ebac305bc`. The interactive evaluation observed a suggested upgrade, downgrade, suitable pair, unknown settings, and an explicit choice to continue. [Interactive evidence](model-and-effort-interactive-evaluation.md) · [Installed AFK receipt](fixtures/sop-release/model-and-effort.json)
+
+| AFK case | Observed result |
+| --- | --- |
+| Project-config preparation | The installed `prepare` selected `gpt-6.2-sol` with `medium` effort from `.software-os/config.json`. Changing the effort to `high` changed the digest. Launch with the previous digest failed before creating the run directory or changing Git refs or worktrees. Restoring `medium` reproduced the original digest. |
+| Preparation without a project default | In a separate installed session, `$software-os` proposed Sol with medium effort for the bounded CLI ticket and its subprocess checks. It wrote both draft fields, ran installed `prepare`, showed the selection source and matching digest, and waited for approval with no run directory or Git changes. |
+| Approved execution | Schema 3 bound the selected pair and source to the approval digest and retained 81 execution files. The count ticket reached `verified` on its first attempt at `777e378b82b950e538a21371a26da999cf98ee5e`. Candidate, integrated, and clean final checks passed at that revision. A separate clean checkout passed seven tests and printed `0` for an empty database and `3` for three loans with mixed dates and repeated labels. |
+| Worker and reviewer | Both isolated invocations used `--model gpt-6.2-sol` and `-c 'model_reasoning_effort="medium"'`. Each receipt matched the approved pair, with both effective fields unknown. The native reviewer used a separate read-only thread and passed at the integration revision. |
+| Resume | Two installed `resume` calls after removal of the project config returned the original verified summary. The journal and handback bytes and Git refs matched the post-launch records. |
+
+The live worker and reviewer reported successful turns and usage. Their traces supplied no independent effective model or effort. The earlier native probes record the errors for unsupported selections and distinguish them from connectivity failure. [AFK capability probes](model-and-effort-afk-probe.md)
+
+From a clean detached checkout of the same candidate, `python3 -B -m unittest discover -s tests` passed all 224 tests in 334.887 seconds. `python3 -B scripts/evaluate_sop.py check` passed the installed stage graph, and `python3 -B scripts/evaluate_sop.py check --mutate-blocker` exited 1 when the required dependency was removed. The interactive migration replay also prepared its four-ticket graph with the installed schema-3 reader.
+
+To replay the bounded ticket, run from the documentation checkout and set `release_source` to a separate clean checkout of the tested candidate. The existing fixture prepares the project and installs the stable project bundle. The receipt supplies the single-ticket draft template.
+
+```sh
+case_dir="$(mktemp -d)/case"
+python3 -B "$release_source/scripts/evaluate_sop.py" prepare "$case_dir" \
+  --case approved-backlog --source "$release_source"
+checkout="$case_dir/project"
+skill_dir="$checkout/.agents/software-os/current/software-os"
+plan="$case_dir/draft.json"
+mkdir "$checkout/.software-os"
+printf '%s\n' '{"afk":{"model":"gpt-6.2-sol","reasoning_effort":"medium"}}' \
+  > "$checkout/.software-os/config.json"
+python3 -B - "$case_dir" "$plan" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+case = Path(sys.argv[1]).resolve()
+receipt = json.loads(Path("docs/fixtures/sop-release/model-and-effort.json").read_text())
+draft = {key: value.replace("$case", str(case)) if isinstance(value, str) else value
+         for key, value in receipt["draft"].items()}
+Path(sys.argv[2]).write_text(json.dumps(draft, indent=2) + "\n")
+PY
+python3 -B "$skill_dir/scripts/afk.py" prepare --checkout "$checkout" --plan "$plan"
+```
+
+After reviewing and approving the exact digest from the new proposal, run the receipt's `preflight`, `launch`, and `resume` commands with the new case path and approved digest. Compare both invocation receipts to the new definition and check the verified revision, final checks, and read-only review. Remove the project config after launch and compare the summary, journal and handback bytes, and Git refs before and after two resumes. The evaluated runs used a signed-in disposable Codex profile and retained each role's tool sandbox. [Approval and recovery procedure](../skills/software-os/references/afk.md#obtain-and-verify-approval)
+
 ## Scoped installation lifecycle
 
 Run the repository suite and live evaluator from the Software OS checkout. Give the live evaluator a new receipt path. It tests the committed revision at `--source`, which defaults to this checkout. To replay the recorded revision, check it out in a separate clone and pass that clone as `--source`. The evaluator uses the file-backed Codex sign-in in the active profile. Supply `--auth-file` when that sign-in is in a different location. It removes its temporary profiles after each run and writes a receipt with the commands, versions, native thread and tool item IDs, paths, and observed markers. [Lifecycle evaluator](../scripts/evaluate_installation.py)

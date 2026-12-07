@@ -1,0 +1,100 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "launch_status": "verified",
+    "project_checks / candidate / commands / 1 / exit_code": 0,
+    "project_checks / candidate / passed": true,
+    "project_checks / final / commands / 1 / exit_code": 0,
+    "project_checks / final / passed": true,
+    "project_checks / integrated / commands / 1 / exit_code": 0,
+    "project_checks / integrated / passed": true,
+    "read_only_review_passed": true,
+    "repository_checks / 1 / exit_code": 0,
+    "repository_checks / 1 / tests": 224,
+    "repository_checks / 2 / exit_code": 0,
+    "repository_checks / 3 / exit_code": 1,
+    "reviewer / 1 / exit_code": 0,
+    "reviewer / 1 / usage / cached_input_tokens": 34304,
+    "reviewer / 1 / usage / input_tokens": 57044,
+    "reviewer / 1 / usage / output_tokens": 1695,
+    "reviewer / 1 / usage / reasoning_output_tokens": 50,
+    "worker / 1 / exit_code": 0,
+    "worker / 1 / usage / cached_input_tokens": 118784,
+    "worker / 1 / usage / input_tokens": 164076,
+    "worker / 1 / usage / output_tokens": 1395,
+    "worker / 1 / usage / reasoning_output_tokens": 53
+  },
+  "codex_cli": "codex-cli 0.174.0",
+  "python": "3.9.6",
+  "draft": {
+    "base_ref": "refs/heads/main",
+    "base_sha": "1864cad66247b5a214970e6662c76d06d6c6d62a",
+    "checkout": "$case/project",
+    "checks": [
+      [
+        "sh",
+        "./ci/check.sh"
+      ]
+    ],
+    "integration_ref": "refs/heads/model-release/integration",
+    "limits": {
+      "attempts_per_ticket": 2,
+      "runtime_seconds": 600
+    },
+    "run_dir": "$case/afk-run",
+    "spec": ".scratch/count/spec.md",
+    "ticket_ref_prefix": "refs/heads/model-release/tickets",
+    "tickets": [
+      ".scratch/count/issues/01-total-count.md"
+    ]
+  },
+  "commands": {
+    "launch": [
+      "python3",
+      "-B",
+      "$case/project/.agents/software-os/current/software-os/scripts/afk.py",
+      "launch",
+      "--checkout",
+      "$case/project",
+      "--plan",
+      "$case/draft.json",
+      "--approval",
+      "$approval"
+    ],
+    "preflight": [
+      "python3",
+      "-B",
+      "$case/project/.agents/software-os/current/software-os/scripts/afk.py",
+      "preflight",
+      "--checkout",
+      "$case/project",
+      "--plan",
+      "$case/draft.json",
+      "--approval",
+      "$approval"
+    ],
+    "prepare": [
+      "python3",
+      "-B",
+      "$case/project/.agents/software-os/current/software-os/scripts/afk.py",
+      "prepare",
+      "--checkout",
+      "$case/project",
+      "--plan",
+      "$case/draft.json"
+    ],
+    "resume": [
+      "python3",
+      "-B",
+      "$case/project/.agents/software-os/current/software-os/scripts/afk.py",
+      "resume",
+      "--checkout",
+      "$case/project",
+      "--plan",
+      "$case/draft.json",
+      "--approval",
+      "$approval"
+    ]
+  }
+}
