@@ -213,6 +213,11 @@ def verify_interruption(directory):
 def check_graph(project, expected=GRAPH):
     files = backlog_files(project)
     require(len(files) == len(expected) + 1, "expected one spec and its three tickets")
+    # A project default also lets the same draft run with legacy installed readers.
+    config = project / ".software-os/config.json"
+    if not config.exists():
+        config.parent.mkdir(exist_ok=True)
+        write_json(config, {"afk": {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}})
     draft = project.parent / "draft.json"
     write_json(draft, {
         "checkout": str(project),

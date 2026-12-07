@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from afk import COMMIT_ID, PreflightError, exact_check, resolve_definition, resume_record, unique_fields, verify_approval
+from afk import COMMIT_ID, RETAINED_SCHEMAS, PreflightError, exact_check, resume_record, revalidate_definition, unique_fields
 from afk_bundle import require_running_release, verify
 from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, sync_directory, update_ref
 from afk_worker import CodexAdapter, WorkerError, local_git
@@ -291,13 +291,10 @@ def resume(checkout, plan_file, approval, adapter=None, *, finalize=None):
     with run_lock(directory):
         state = resume_record(checkout, plan_file, approval)
         approved = state["definition"]
-        if approved["schema_version"] == 2:
+        if approved["schema_version"] in RETAINED_SCHEMAS:
             verify(approved)
             require_running_release(approved)
-        definition = resolve_definition(
-            checkout, plan_file, schema_version=approved["schema_version"], execution=approved.get("execution"),
-        )
-        verify_approval(definition, approval)
+        definition = revalidate_definition(checkout, plan_file, approved, approval)
         validate_state(state, definition, approval)
         coord = Coordinator(state, adapter, plan_file)
         try:

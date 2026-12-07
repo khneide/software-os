@@ -116,6 +116,9 @@ class CoordinatorTests(unittest.TestCase):
         self.run_dir = self.root / "run"
         self.plan_file = self.root / "plan.json"
         self.integration_ref = "refs/heads/pilot/integration"
+        self.model_config = self.checkout / ".software-os/config.json"
+        self.model_config.parent.mkdir()
+        self.model_config.write_text(json.dumps({"afk": {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}}))
         self.plan_file.write_text(json.dumps({
             "checkout": str(self.checkout), "base_ref": "refs/heads/main", "base_sha": self.base,
             "spec": "spec.md", "tickets": ["a.md", "b.md", "c.md"],
@@ -147,6 +150,42 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(local_git(self.checkout, "show-ref"), refs)
         self.assertFalse(self.run_dir.exists())
         self.assertEqual(self.adapter.dispatches, [])
+
+    def test_prepared_schema_two_approval_requires_a_fresh_definition(self):
+        prior = afk.resolve_definition(self.checkout, self.plan_file, schema_version=2)
+        old_approval = afk.definition_digest(prior)
+        self.assertNotEqual(self.approval, old_approval)
+        refs = local_git(self.checkout, "show-ref")
+        with self.assertRaisesRegex(afk.PreflightError, "Stale or mismatched approval"):
+            coordinator.launch(self.checkout, self.plan_file, old_approval, self.adapter)
+        self.assertEqual(local_git(self.checkout, "show-ref"), refs)
+        self.assertFalse(self.run_dir.exists())
+        self.assertEqual(self.adapter.dispatches, [])
+
+    def test_staged_approval_preserves_project_pair_on_each_attempt_and_resume(self):
+        coordinator.stage_launch(self.checkout, self.plan_file, self.approval)
+        self.model_config.write_text(json.dumps({"afk": {"model": "gpt-6.2-astra", "reasoning_effort": "high"}}))
+        self.fail_checks("a-1-candidate-checks")
+
+        def remove_project_config(worktree):
+            if worktree.name == "a-1-candidate-checks":
+                self.model_config.unlink()
+
+        self.adapter.after_checks = remove_project_config
+        state = coordinator.launch(self.checkout, self.plan_file, self.approval, self.adapter, staged=True)
+        self.assertEqual(state["status"], "tickets_verified")
+        self.assertEqual([(ticket, attempt) for ticket, attempt, _, _ in self.adapter.dispatches],
+                         [("a", 1), ("a", 2), ("b", 1), ("c", 1)])
+        for _, _, _, journal in self.adapter.dispatches:
+            self.assertEqual(journal["definition"], self.definition)
+        self.assertEqual(resume(self.checkout, self.plan_file, self.approval, self.adapter), state)
+        self.assertEqual(len(self.adapter.dispatches), 4)
+        plan = json.loads(self.plan_file.read_text())
+        plan.update(model=self.definition["model"], reasoning_effort=self.definition["reasoning_effort"])
+        self.plan_file.write_text(json.dumps(plan))
+        with self.assertRaisesRegex(afk.PreflightError, "Stale or mismatched approval"):
+            resume(self.checkout, self.plan_file, self.approval, self.adapter)
+        self.assertEqual(self.read_state(), state)
 
     def test_failed_launch_authority_probe_leaves_source_refs_and_worktrees_untouched(self):
         self.adapter.allowed = False

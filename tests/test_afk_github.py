@@ -131,6 +131,8 @@ class InstalledGithubFixture:
             "ticket_ref_prefix": "refs/heads/afk/tickets",
             "run_dir": str(run_directory),
             "limits": {"attempts_per_ticket": 2, "runtime_seconds": 300},
+            "model": "gpt-6.2-sol",
+            "reasoning_effort": "medium",
         }), encoding="utf-8")
         prior_requests = self.log.read_bytes()
         process = subprocess.run(

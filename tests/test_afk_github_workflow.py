@@ -117,6 +117,8 @@ esac
             "ticket_ref_prefix": "refs/heads/afk/tickets",
             "run_dir": str(self.run_dir),
             "limits": {"attempts_per_ticket": 2, "runtime_seconds": 120},
+            "model": "gpt-6.2-sol",
+            "reasoning_effort": "medium",
         }))
         self.journal = self.run_dir / "artifacts/run.json"
         refs = self.git("show-ref")
@@ -196,7 +198,7 @@ esac
         self.offline()
         plan = {key: imported[key] for key in ("checkout", "spec", "tickets")}
         definition, approval = self.prepare(plan)
-        self.assertEqual(definition["schema_version"], 2)
+        self.assertEqual(definition["schema_version"], 3)
         first, second, third = definition["tickets"]
         self.assertEqual([ticket["depends_on"] for ticket in (first, second, third)], [[], [first["id"]], []])
         for artifact, path in zip((definition["spec"], first, second, third), (plan["spec"], *plan["tickets"])):

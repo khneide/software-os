@@ -11,6 +11,7 @@ from test_afk_handback import RecordingReviewer
 
 import afk
 import afk_coordinator as coordinator
+from afk_bundle import capture, retain
 from afk_handback import write_handback
 from afk_recovery import resume
 from afk_worker import local_git, write_receipt
@@ -29,7 +30,7 @@ class CheckReceiptTests(unittest.TestCase):
     fail_checks = fixtures.CoordinatorTests.fail_checks
     read_state = fixtures.CoordinatorTests.read_state
 
-    def approve_checks(self, *, schema=2):
+    def approve_checks(self, *, schema=afk.CURRENT_SCHEMA):
         plan = json.loads(self.plan_file.read_text())
         plan["checks"].append([sys.executable, "-c", "pass"])
         self.plan_file.write_text(json.dumps(plan))
@@ -124,16 +125,18 @@ class CheckReceiptTests(unittest.TestCase):
                 self.assertIn("did not verify the approved commands", state["handback"]["reason"])
                 self.assertEqual(reviewer.calls, [])
 
-    def test_resume_reuses_only_exact_final_checks_for_both_definition_schemas(self):
-        for schema in (1, 2):
+    def test_resume_reuses_only_exact_final_checks_for_all_definition_schemas(self):
+        for schema in (1, 2, 3):
             with self.subTest(schema=schema):
                 self.setUp()
                 self.approve_checks(schema=schema)
                 reviewer = RecordingReviewer()
                 finalize = partial(write_handback, plan_file=self.plan_file, reviewer=reviewer)
-                if schema == 1:
+                if schema in (1, 2):
                     for key in ("artifact_dir", "worktree_root"):
                         Path(self.definition[key]).mkdir(parents=True)
+                    if schema == 2:
+                        retain(self.run_dir, capture(self.checkout)[1])
                     self.write_journal(coordinator.new_state(self.definition, self.approval))
                     verified = self.resume(finalize=finalize)
                 else:

@@ -15,12 +15,14 @@ from uuid import uuid4
 from afk import (
     COMMIT_ID,
     PreflightError,
+    RETAINED_SCHEMAS,
     exact_check,
     planned_location,
     require_base,
     require_fresh_destination,
     resolve_definition,
     resume_record,
+    revalidate_definition,
     verify_approval,
 )
 from afk_bundle import capture, require_running_release, retain, verify
@@ -241,10 +243,9 @@ class Coordinator:
         self.save()
 
     def run_ticket(self, ticket_id):
-        if self.definition["schema_version"] == 2:
+        if self.definition["schema_version"] in RETAINED_SCHEMAS:
             verify(self.definition)
-            current = resolve_definition(self.checkout, self.plan_file, execution=self.definition["execution"])
-            verify_approval(current, self.state["approval_sha256"])
+            revalidate_definition(self.checkout, self.plan_file, self.definition, self.state["approval_sha256"])
         ticket = self.state["tickets"][ticket_id]
         number = len(ticket["attempts"]) + 1
         if number > self.definition["limits"]["attempts_per_ticket"]:
@@ -425,12 +426,12 @@ def launch(checkout, plan_file, approval, adapter=None, *, finalize=None, staged
     with run_lock(directory):
         state = resume_record(checkout, plan_file, approval)
         definition = state["definition"]
-        if definition["schema_version"] != 2 or state.get("status") != "initializing" or "launch_authority" in state:
+        if (definition["schema_version"] not in RETAINED_SCHEMAS or state.get("status") != "initializing"
+                or "launch_authority" in state):
             raise CoordinationError("The run already started. Use resume with its approval.")
         verify(definition)
         require_running_release(definition)
-        current = resolve_definition(checkout, plan_file, execution=definition["execution"])
-        verify_approval(current, approval)
+        revalidate_definition(checkout, plan_file, definition, approval)
         coordinator = Coordinator(state, adapter, plan_file)
         try:
             if coordinator.adapter is None:

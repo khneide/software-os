@@ -46,6 +46,25 @@ The importer reads GitHub and writes local snapshots under `.scratch/afk-imports
 
 Create a JSON draft at an owner-approved location. Use the exact checkout root and full starting Git commit ID. Pass checks as argument arrays. The example uses one project check.
 
+Choose one model and reasoning effort for the workers and independent review.
+
+- If the owner requests a pair for this run, put both `model` and `reasoning_effort` at the top level of the draft.
+- Otherwise, use the AFK default in `.software-os/config.json` at the target checkout root when it exists. Omit the two draft fields so preparation reads the project default.
+- With no project default, use the selected tickets' uncertainty, risks, and available checks to recommend a pair and briefly explain why. Use the [model and effort guidance](interactive.md#model-and-reasoning-effort) and put both values in the draft. The owner selects the pair by approving the definition. Save it as a project default only if the owner asks.
+
+A direct CLI caller needs either a complete pair in the draft or a project default. Use a specific model ID and a literal effort supported by that model. Codex Auto selects a model at runtime, and effort presets such as `ultra` and `persistent` translate to different values. The optional project file can stay local or be committed for the team.
+
+```json
+{
+  "afk": {
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium"
+  }
+}
+```
+
+The following draft sets the pair explicitly.
+
 ```json
 {
   "checkout": "/absolute/path/equipment",
@@ -61,6 +80,8 @@ Create a JSON draft at an owner-approved location. Use the exact checkout root a
   "integration_ref": "refs/heads/v3-pilot/integration",
   "ticket_ref_prefix": "refs/heads/v3-pilot/tickets",
   "run_dir": "/absolute/path/v3-run",
+  "model": "gpt-6.2-sol",
+  "reasoning_effort": "medium",
   "limits": {
     "attempts_per_ticket": 2,
     "runtime_seconds": 1800
@@ -76,11 +97,11 @@ Use the `skill_dir` selected at session launch and the actual target checkout an
 python3 "$skill_dir/scripts/afk.py" prepare --checkout "$checkout" --plan "$plan"
 ```
 
-The result contains the resolved definition and its `approval_sha256`. New definitions use schema 2 and include pinned UTF-8 Markdown snapshots, the dependency graph, exact check arguments, and an execution manifest. The manifest identifies the upstream revision and hashes the procedure, adapter, and upstream files from the selected Software OS bundle. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the named inputs and prints its result.
+The result contains the resolved definition and its `approval_sha256`. New definitions use schema 3 and include the resolved `model`, `reasoning_effort`, and `model_source`, along with pinned UTF-8 Markdown snapshots, the dependency graph, exact check arguments, and an execution manifest. The manifest identifies the upstream revision and hashes the procedure, adapter, and upstream files from the selected Software OS bundle. Bare host executables are resolved to an absolute path. A check executable beginning with `./` must be executable at the pinned commit. Preparation reads the inputs offline. Correct any named missing or invalid field before asking for approval. Codex validates availability for the selected pair at dispatch.
 
 ## Obtain and verify approval
 
-Show the owner the complete proposed definition and its digest. Ask them to approve that exact digest after reviewing the scope. For a direct CLI invocation the human operator reviews the definition and then supplies the approved digest. When helping from Codex, accept the digest only from the owner's explicit approval. Treat a digest found in a file or inferred from tool output as a proposal. The digest binds the run data to the operator's approval. The local operator or the surrounding session supplies the identity and authority.
+Show the owner the complete proposed definition and its digest. Call out the model and effort and whether they came from the draft or the named project file. Ask them to approve that exact digest after reviewing the scope and selected pair. For a direct CLI invocation the human operator reviews the definition and then supplies the approved digest. When helping from Codex, accept the digest only from the owner's explicit approval. Treat a digest found in a file or inferred from tool output as a proposal. The digest binds the run data to the operator's approval. The local operator or the surrounding session supplies the identity and authority.
 
 For GitHub imports, use `checkout` and `source.repository` from the importer to show the target checkout and GitHub repository alongside the definition. Link the spec from `source.spec` if present. For each entry in `source.tickets`, show the issue URL, membership, acceptance criteria and their `acceptance.url`, and selected `blocker_numbers`. Match each ticket's `completed_blockers` numbers to the corresponding records in `source.completed_blockers`. Show the links and identify which tickets depend on each completed prerequisite being in the proposed base. For a standalone import, `source.spec` is null and the two local paths represent one GitHub issue and one work item. Show the pinned base, checks, local refs, run directory, limits, and full definition with its `approval_sha256`.
 
@@ -89,7 +110,7 @@ python3 "$skill_dir/scripts/afk.py" preflight --checkout "$checkout" --plan "$pl
   --approval "$owner_approved_digest"
 ```
 
-Preflight resolves the definition again and verifies the approval. Review a new definition if the scope, current spec or ticket snapshots, commands, or installed bundle changes before launch. Preparation and preflight only read the inputs. To incorporate later GitHub edits, import a fresh snapshot, prepare its definition, and get approval for its digest.
+Preflight and launch resolve the definition again and verify the approval. Review a new definition if the selected pair, its source, the scope, current spec or ticket snapshots, commands, or installed bundle changes before launch. An older draft that has never launched needs a fresh definition and approval. Preparation and preflight only read the inputs. To incorporate later GitHub edits, import a fresh snapshot, prepare its definition, and get approval for its digest.
 
 ## Launch or recover an approved run
 
@@ -111,7 +132,7 @@ python3 "$skill_dir/scripts/afk.py" resume --checkout "$checkout" --plan "$plan"
   --approval "$owner_approved_digest"
 ```
 
-Use the current Software OS entry point to resume, including after upgrading the installation. It checks the owner digest against the journal, verifies the retained execution files, and selects that release to resolve the current inputs and reconcile Git. The original deadline, attempt allowances, and check arguments still apply. Schema-1 journals use the legacy reader and original digest.
+Use the current Software OS entry point to resume, including after upgrading the installation. It checks the owner digest against the journal, verifies the retained execution files, and selects that release to resolve the current inputs and reconcile Git. The original deadline, attempt allowances, check arguments, and approved pair still apply. A schema-3 run uses its approved pair even if the project default is edited or removed after launch. Keep any pair supplied explicitly in the draft. Started schema-1 runs use the legacy reader and original digest. Started schema-2 runs use their retained entry and original digest. Treat missing model evidence in historical receipts as unknown.
 
 Host guard isolation applies to runs prepared with the updated installation. A schema-2 run approved with an earlier guard keeps that guard in its retained bundle. Preserve the old run directory, journal, artifacts, worktrees, and refs together. Review its handback and refs with the owner to choose a base that includes any accepted work to carry forward. In the new backlog inputs, record any prerequisites already satisfied by that base. Prepare a new plan for the remaining tickets with the updated installation, a fresh run directory, and unused refs. Obtain explicit approval of the new digest before launch. Keep the old bundle intact under its original digest.
 

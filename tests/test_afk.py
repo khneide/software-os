@@ -16,6 +16,7 @@ from installation import MANAGED_PATH, read_installation
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "docs" / "fixtures"
 BASE_SHA = "04ddd5d901c44c436d2c614ab8f49b1f75b7e275"
+DEFAULT_MODEL = {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}
 
 
 class AfkPreflightTests(unittest.TestCase):
@@ -55,6 +56,7 @@ class AfkPreflightTests(unittest.TestCase):
             "ticket_ref_prefix": "refs/heads/v3-pilot/tickets",
             "run_dir": str(self.run_dir),
             "limits": {"attempts_per_ticket": 2, "runtime_seconds": 1800},
+            **DEFAULT_MODEL,
         }
         self.refs = self.git("show-ref")
         self.worktrees = self.git("worktree", "list", "--porcelain")
@@ -70,12 +72,20 @@ class AfkPreflightTests(unittest.TestCase):
         self.plan["tickets"] = [str(path.relative_to(self.repo)) for path in tickets]
         return tickets
 
+    def use_project_model(self):
+        for field in DEFAULT_MODEL:
+            self.plan.pop(field, None)
+        config = self.repo / ".software-os/config.json"
+        config.parent.mkdir()
+        config.write_text(json.dumps({"afk": DEFAULT_MODEL}), encoding="utf-8")
+        return config
+
     def invoke(self, action, *arguments, checkout=None, skill_dir=None, error=None):
         self.plan_file.write_text(json.dumps(self.plan), encoding="utf-8")
         result = subprocess.run(
             [sys.executable, (skill_dir or self.package) / "scripts/afk.py", action, "--checkout",
              checkout or self.repo, "--plan", self.plan_file, *arguments],
-            cwd=self.repo, env=self.environment, capture_output=True, text=True,
+            cwd=self.repo, env=self.environment, capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(self.git("show-ref"), self.refs)
         self.assertEqual(self.git("worktree", "list", "--porcelain"), self.worktrees)
@@ -104,7 +114,9 @@ class AfkPreflightTests(unittest.TestCase):
         self.assertEqual(definition["worktree_root"], str(self.run_dir / "worktrees"))
         self.assertFalse(definition["permissions"]["remote_writes"])
         self.assertFalse(definition["permissions"]["deployments"])
-        self.assertEqual(definition["schema_version"], 2)
+        self.assertEqual(definition["schema_version"], 3)
+        self.assertEqual({field: definition[field] for field in DEFAULT_MODEL}, DEFAULT_MODEL)
+        self.assertEqual(definition["model_source"], {"kind": "run_plan"})
         files = definition["execution"]["files"]
         for relative, source in (
             ("software-os/scripts/afk.py", self.package / "scripts/afk.py"),
@@ -119,6 +131,82 @@ class AfkPreflightTests(unittest.TestCase):
             self.assertEqual(artifact["sha256"], hashlib.sha256(raw).hexdigest())
             self.assertEqual(artifact["markdown"].encode(), raw)
         self.assertIn("prints `1` and exits 0", b["acceptance"])
+
+    def test_project_model_is_bound_to_approval_until_launch(self):
+        config = self.use_project_model()
+        proposal = self.invoke("prepare")
+        definition = proposal["definition"]
+        digest = proposal["approval_sha256"]
+        self.assertEqual({field: definition[field] for field in DEFAULT_MODEL}, DEFAULT_MODEL)
+        self.assertEqual(definition["model_source"], {"kind": "project_config", "path": str(config)})
+        config.write_text(json.dumps({"afk": DEFAULT_MODEL}, indent=2), encoding="utf-8")
+        self.assertEqual(self.invoke("prepare"), proposal)
+        for field, value in (("model", "gpt-6.2-astra"), ("reasoning_effort", "high")):
+            with self.subTest(field=field):
+                config.write_text(json.dumps({"afk": {**DEFAULT_MODEL, field: value}}), encoding="utf-8")
+                self.assertNotEqual(self.invoke("prepare")["approval_sha256"], digest)
+                self.invoke("launch", "--approval", digest, error="Stale or mismatched approval")
+        config.unlink()
+        self.invoke("launch", "--approval", digest, error="model and reasoning_effort")
+
+    def test_explicit_model_pair_overrides_project_config_and_binds_both_values(self):
+        config = self.use_project_model()
+        project_proposal = self.invoke("prepare")
+        self.plan.update(DEFAULT_MODEL)
+        proposal = self.invoke("prepare")
+        self.assertNotEqual(proposal["approval_sha256"], project_proposal["approval_sha256"])
+        self.assertEqual(proposal["definition"]["model_source"], {"kind": "run_plan"})
+        config.write_text("invalid config", encoding="utf-8")
+        self.assertEqual(self.invoke("prepare"), proposal)
+        for field, value in (("model", "gpt-6.2-astra"), ("reasoning_effort", "high")):
+            with self.subTest(field=field):
+                self.plan[field] = value
+                self.invoke("launch", "--approval", proposal["approval_sha256"], error="Stale or mismatched approval")
+                self.plan[field] = DEFAULT_MODEL[field]
+
+    def test_model_selection_errors_identify_the_selected_input(self):
+        config = self.use_project_model()
+        self.plan["model"] = DEFAULT_MODEL["model"]
+        self.invoke("prepare", error="Run plan has missing reasoning_effort")
+        del self.plan["model"]
+        for content, error in (
+            ("{}", "missing afk"),
+            ('{"afk":{"reasoning_effort":"medium"}}', "missing model"),
+            ('{"afk":{"model":"a","model":"b","reasoning_effort":"medium"}}', "Duplicate JSON field 'model'"),
+            ('{"afk":{"model":"-other-flag","reasoning_effort":"medium"}}', "model must be a model ID"),
+            ('{"afk":{"model":"codex-auto-fast","reasoning_effort":"medium"}}', "Choose a specific model ID"),
+            ('{"afk":{"model":"gpt-6.2-sol","reasoning_effort":"ultra"}}', "Invalid reasoning_effort"),
+            ('{"afk":{"model":"gpt-6.2-sol","reasoning_effort":"persistent"}}', "Invalid reasoning_effort"),
+            ('{"afk":{"model":"gpt-6.2-sol","reasoning_effort":1}}', "Invalid reasoning_effort"),
+        ):
+            with self.subTest(content=content):
+                config.write_text(content, encoding="utf-8")
+                self.invoke("prepare", error=error)
+        config.unlink()
+        self.invoke("prepare", error="model and reasoning_effort")
+
+    def test_project_model_requires_an_ordinary_file_in_the_target_checkout(self):
+        config = self.use_project_model()
+        outside = self.root / "config.json"
+        config.rename(outside)
+        config.symlink_to(outside)
+        self.invoke("prepare", error=f"Could not read AFK project config {config}")
+        config.unlink()
+        os.mkfifo(config)
+        self.invoke("prepare", error=f"Could not read AFK project config {config}: Expected an ordinary file")
+        config.unlink()
+        config.mkdir()
+        self.invoke("prepare", error=f"Could not read AFK project config {config}: Expected an ordinary file")
+        config.rmdir()
+        config.parent.rmdir()
+        config.parent.symlink_to(outside.parent, target_is_directory=True)
+        self.invoke("prepare", error=f"Could not read AFK project config {config}")
+
+    def test_prepare_does_not_infer_account_availability(self):
+        self.plan.update(model="software-os-unavailable-model", reasoning_effort="minimal")
+        definition = self.invoke("prepare")["definition"]
+        self.assertEqual(definition["model"], self.plan["model"])
+        self.assertEqual(definition["reasoning_effort"], self.plan["reasoning_effort"])
 
     def test_launcher_and_unattended_capture_keep_the_same_effective_bundle(self):
         outside = self.root / "outside"
@@ -195,6 +283,7 @@ class AfkPreflightTests(unittest.TestCase):
 
     def test_v3_definition_and_digest_match_pre_import_approval(self):
         baseline = json.loads((FIXTURES / "v3-equipment-approval.json").read_text(encoding="utf-8"))
+        self.use_project_model()
         self.invoke("prepare")
         approval_fields = {
             "checkout": str(self.repo),

@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, TemporaryFile
@@ -19,6 +20,12 @@ PLAN_FIELDS = {
     "checkout", "base_ref", "base_sha", "spec", "tickets", "checks",
     "integration_ref", "ticket_ref_prefix", "run_dir", "limits",
 }
+CURRENT_SCHEMA = 3
+RETAINED_SCHEMAS = (2, 3)
+PROJECT_CONFIG = Path(".software-os/config.json")
+MODEL_FIELDS = {"model", "reasoning_effort"}
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")
+REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 LIMIT_FIELDS = {"attempts_per_ticket", "runtime_seconds"}
 CI_FIELDS = {"receipt", "argv"}
 LOCAL_BRANCHES = "refs/heads/"
@@ -474,10 +481,66 @@ def load_plan(plan_file):
     return json.loads(Path(plan_file).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
 
 
-def resolve_definition(checkout, plan_file, *, schema_version=2, execution=None):
+def read_project_model(path):
+    """Open the optional config without following links or blocking on a FIFO."""
+    try:
+        directory = os.open(path.parent, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+        try:
+            descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+    except FileNotFoundError as error:
+        raise PreflightError(f"Supply model and reasoning_effort in the run plan or create {path}.") from error
+    except OSError as error:
+        raise PreflightError(f"Could not read AFK project config {path}: {error.strerror}.") from error
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise PreflightError("Expected an ordinary file inside the checkout.")
+        with os.fdopen(descriptor, encoding="utf-8", closefd=False) as stream:
+            config = json.load(stream, object_pairs_hook=unique_fields)
+    except (OSError, ValueError, PreflightError) as error:
+        raise PreflightError(f"Could not read AFK project config {path}: {error}") from error
+    finally:
+        os.close(descriptor)
+    require_fields(config, {"afk"}, f"Project config {path}")
+    require_fields(config["afk"], MODEL_FIELDS, f"afk in project config {path}")
+    return config["afk"]
+
+
+def resolve_model(plan, checkout, approved):
+    if MODEL_FIELDS <= plan.keys():
+        selection = plan
+        source = {"kind": "run_plan"}
+        location = "the run plan"
+    else:
+        path = checkout / PROJECT_CONFIG
+        source = {"kind": "project_config", "path": str(path)}
+        location = str(path)
+        if approved is None:
+            selection = read_project_model(path)
+        elif approved.get("model_source") == source:
+            selection = approved
+        else:
+            raise PreflightError("Restore model and reasoning_effort in the run plan to their approved values.")
+    model, effort = selection.get("model"), selection.get("reasoning_effort")
+    if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
+        raise PreflightError(f"The model must be a model ID in {location}.")
+    if model.startswith("codex-auto-"):
+        raise PreflightError(f"Choose a specific model ID in {location}. Codex Auto selects a model at runtime.")
+    if effort not in REASONING_EFFORTS:
+        allowed = ", ".join(REASONING_EFFORTS)
+        raise PreflightError(f"Invalid reasoning_effort in {location}. Choose a literal effort from {allowed}.")
+    return {"model": model, "reasoning_effort": effort, "model_source": source}
+
+
+def resolve_definition(checkout, plan_file, *, schema_version=CURRENT_SCHEMA, execution=None, approved=None):
     """Resolve an owner draft into the exact JSON definition presented for approval."""
+    if type(schema_version) is not int or schema_version not in (1, *RETAINED_SCHEMAS):
+        raise PreflightError(f"Unsupported run definition schema {schema_version!r}.")
     plan = load_plan(plan_file)
     fields = PLAN_FIELDS | {"ci"} if isinstance(plan, dict) and "ci" in plan else PLAN_FIELDS
+    if schema_version == CURRENT_SCHEMA and isinstance(plan, dict) and MODEL_FIELDS & plan.keys():
+        fields = fields | MODEL_FIELDS
     require_fields(plan, fields, "Run plan")
     checkout = checkout_root(checkout, plan["checkout"])
     base_ref = local_ref(checkout, plan["base_ref"], "Base branch")
@@ -519,12 +582,12 @@ def resolve_definition(checkout, plan_file, *, schema_version=2, execution=None)
     }
     if "ci" in plan:
         definition["ci"] = ci_configuration(plan["ci"], checkout, run_dir)
-    if schema_version == 2:
+    if schema_version == CURRENT_SCHEMA:
+        definition.update(resolve_model(plan, checkout, approved))
+    if schema_version in RETAINED_SCHEMAS:
         from afk_bundle import capture
 
         definition["execution"] = execution if execution is not None else capture(checkout)[0]
-    elif schema_version != 1:
-        raise PreflightError(f"Unsupported run definition schema {schema_version!r}.")
     return definition
 
 
@@ -547,6 +610,16 @@ def verify_approval(definition, approval):
         definition_digest(definition), approval
     ):
         raise PreflightError("Stale or mismatched approval. Review the current run definition with the owner.")
+
+
+def revalidate_definition(checkout, plan_file, approved, approval):
+    """Recheck current approved inputs using the model selection frozen at publication."""
+    definition = resolve_definition(
+        checkout, plan_file, schema_version=approved["schema_version"], execution=approved.get("execution"),
+        approved=approved,
+    )
+    verify_approval(definition, approval)
+    return definition
 
 
 def planned_location(checkout, plan_file):
@@ -575,13 +648,13 @@ def resume_record(checkout, plan_file, approval):
     if state.get("approval_sha256") != approval:
         raise PreflightError("The journal does not match the approved inputs. Review the run with its owner.")
     schema = definition.get("schema_version")
-    if type(schema) is not int or schema not in (1, 2):
+    if type(schema) is not int or schema not in (1, *RETAINED_SCHEMAS):
         raise PreflightError(f"Unsupported run definition schema {schema!r}.")
     if (definition.get("checkout") != str(checkout) or definition.get("run_dir") != str(directory)
             or definition.get("artifact_dir") != str(directory / "artifacts")
             or definition.get("worktree_root") != str(directory / "worktrees")):
         raise PreflightError("The journal does not match the approved checkout or run location.")
-    if schema == 2 and not isinstance(definition.get("execution"), dict):
+    if schema in RETAINED_SCHEMAS and not isinstance(definition.get("execution"), dict):
         raise PreflightError("The approved definition lacks an execution bundle manifest.")
     return state
 
@@ -604,7 +677,7 @@ def execute(args):
     else:
         state = resume_record(args.checkout, args.plan, args.approval)
         definition = state["definition"]
-        entry = verify(definition) if definition["schema_version"] == 2 else current
+        entry = verify(definition) if definition["schema_version"] in RETAINED_SCHEMAS else current
     if entry != current:
         environment = offline_environment()
         environment["SOFTWARE_OS_AFK_RESUME_ENTRY"] = str(resume_entry_path())

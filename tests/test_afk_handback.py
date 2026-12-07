@@ -97,6 +97,7 @@ class HandbackTests(unittest.TestCase):
             "checks": [[sys.executable, "check.py", str(self.config)]],
             "integration_ref": "refs/heads/pilot/integration", "ticket_ref_prefix": "refs/heads/pilot/tickets",
             "run_dir": str(self.run_dir), "limits": {"attempts_per_ticket": 2, "runtime_seconds": 60},
+            "model": "gpt-6.2-sol", "reasoning_effort": "medium",
         }
         self.adapter = ScriptedAdapter()
         self.reviewer = RecordingReviewer()
