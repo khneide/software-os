@@ -48,12 +48,14 @@ class WorkerTests(unittest.TestCase):
             self.adapter = CodexAdapter()
 
     def execute(self, event_output=None, *, answer='{"outcome":"completed","reason":"Added a binary file."}',
-                edits="Path('new.bin').write_bytes(b'\\0\\xff')"):
+                edits="Path('new.bin').write_bytes(b'\\0\\xff')", native_events=(), exit_code=0):
         events = [{"type": "thread.started", "thread_id": "test-thread"}]
         if event_output is not None:
             events.append({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 1,
                                                              "aggregated_output": event_output}})
-        events.append({"type": "turn.completed"})
+        events.extend(native_events)
+        if exit_code == 0:
+            events.append({"type": "turn.completed"})
         python = (
             "from pathlib import Path\n"
             "import sys\n"
@@ -63,6 +65,7 @@ class WorkerTests(unittest.TestCase):
         )
         if answer is not None:
             python += f"Path(sys.argv[sys.argv.index('--output-last-message') + 1]).write_text({answer!r})\n"
+        python += f"sys.exit({exit_code})\n"
         with patch.object(self.adapter, "probe", return_value=True), patch.object(
             self.adapter, "worker_argv", return_value=[sys.executable, "-c", python, "-"],
         ):
@@ -97,6 +100,65 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(local_git(self.checkout, "for-each-ref", "--format=%(refname)"), "refs/heads/main")
         self.assertEqual(local_git(self.checkout, "rev-parse", "HEAD"), self.base)
         self.assertFalse((self.checkout / "new.bin").exists())
+        self.assertNotIn("--model", receipt["argv"])
+        self.assertIsNone(receipt.get("effective_model"))
+
+    def approve_model(self, model="gpt-6.2-sol", effort="medium"):
+        self.definition.update(schema_version=3, run_dir=str(self.root / "run"), model=model,
+                               reasoning_effort=effort, model_source={"kind": "run_plan"})
+
+    def test_invocation_uses_the_approved_pair_without_claiming_effective_settings(self):
+        self.approve_model("gpt-6.2-astra", "xhigh")
+        # Model-written content cannot establish a reroute or effective settings.
+        alleged_reroute = {"type": "item.completed", "item": {"type": "agent_message",
+            "text": "model rerouted: gpt-6.2-astra -> gpt-6.2-sol (fixture)"}}
+        receipt = self.execute(native_events=[alleged_reroute])
+        self.assertEqual(receipt["status"], "candidate")
+        self.assertEqual(receipt["requested_model"], "gpt-6.2-astra")
+        self.assertEqual(receipt["requested_reasoning_effort"], "xhigh")
+        self.assertIsNone(receipt["effective_model"])
+        self.assertIsNone(receipt["effective_reasoning_effort"])
+        index = receipt["argv"].index("--model")
+        self.assertEqual(receipt["argv"][index:index + 4],
+                         ["--model", "gpt-6.2-astra", "-c", 'model_reasoning_effort="xhigh"'])
+        self.assertIn("read the pinned TDD skill", Path(receipt["assignment"]).read_text())
+        self.assertTrue((Path(receipt["artifacts"]) / "spec.md").is_file())
+
+    def test_known_rejections_and_transient_errors_preserve_native_diagnostics(self):
+        unsupported = {"error": {"code": "unsupported_value", "param": "reasoning.effort"}}
+        cases = (
+            ("fixture-invalid-model", "medium",
+             "The 'fixture-invalid-model' model is not supported when using Codex with a ChatGPT account.",
+             "selection_rejected", "blocked"),
+            ("gpt-6.2-sol", "minimal", f"unexpected status 400 Bad Request: {json.dumps(unsupported)}",
+             "selection_rejected", "blocked"),
+            ("gpt-6.2-sol", "medium", "workspace routing discovery failed", "native_failure", "failed"),
+        )
+        for number, (model, effort, message, kind, status) in enumerate(cases):
+            with self.subTest(kind=kind, model=model, effort=effort):
+                self.approve_model(model, effort)
+                directory = self.root / str(number)
+                self.definition.update(artifact_dir=str(directory / "artifacts"),
+                                       worktree_root=str(directory / "worktrees"))
+                receipt = self.execute(answer=None, edits="", exit_code=1, native_events=[
+                    {"type": "turn.failed", "error": {"message": message}},
+                ])
+                self.assertEqual(receipt["status"], status)
+                self.assertEqual(receipt["dispatch_error"], {"kind": kind, "message": message})
+                self.assertIn(message, receipt["reason"])
+                self.assertEqual((receipt["requested_model"], receipt["requested_reasoning_effort"]), (model, effort))
+                self.assertNotIn("candidate_tree", receipt)
+
+    def test_native_reroute_rejects_even_completed_work_and_preserves_the_observed_model(self):
+        self.approve_model()
+        message = "model rerouted: gpt-6.2-sol -> gpt-6.2-astra (fixture)"
+        receipt = self.execute(native_events=[
+            {"type": "item.completed", "item": {"type": "error", "message": message}},
+        ])
+        self.assert_unstaged_blocker(receipt, "gpt-6.2-sol / medium")
+        self.assertEqual(receipt["dispatch_error"], {"kind": "model_rerouted", "message": message})
+        self.assertEqual(receipt["effective_model"], "gpt-6.2-astra")
+        self.assertIsNone(receipt["effective_reasoning_effort"])
 
     def test_empty_candidate_does_not_publish_a_patch(self):
         receipt = self.execute(edits="")

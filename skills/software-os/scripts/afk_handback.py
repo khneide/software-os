@@ -22,10 +22,15 @@ from afk_worker import (
     PROFILE,
     SCRATCH,
     CodexAdapter,
+    MODEL_EVIDENCE_FIELDS,
+    NativeDispatchError,
     WorkerError,
     create_worktree,
     local_git,
+    model_receipt,
+    model_selection_failed,
     read_trace,
+    requested_settings,
     run_process,
     subprocess_environment,
     write_receipt,
@@ -114,6 +119,7 @@ class CodexReviewer(CodexAdapter):
         review = {
             **binding, "format_version": REVIEW_FORMAT, "patch": str(patch), "slice_count": 0,
             "sandbox": str(artifacts / "sandbox.json"), "passed": False,
+            **model_receipt(definition),
         }
         used_threads = {
             attempt.get("worker", {}).get("thread_id")
@@ -143,6 +149,8 @@ class CodexReviewer(CodexAdapter):
                 )
             review.update({key: turn[key] for key in VERDICT_FIELDS | {"thread_id"}})
             review["passed"] = True
+        except NativeDispatchError as error:
+            review.update(error.evidence, reason=str(error))
         except EVIDENCE_ERRORS as error:
             review["reason"] = str(error)
         write_receipt(artifacts / "review.json", review)
@@ -172,20 +180,24 @@ class CodexReviewer(CodexAdapter):
         trace = artifacts / "review.jsonl"
         errors = artifacts / "review.stderr"
         answer = artifacts / "answer.json"
-        argv = self.worker_argv(worktree, scratch)[:-1] + [
-            "--output-schema", str(schema), "--output-last-message", str(answer), "-",
-        ]
-        turn = {"assignment": str(assignment), "trace": str(trace), "stderr": str(errors), "answer": str(answer)}
+        argv = self.invocation_argv(coordinator.definition, worktree, scratch, schema, answer)
+        turn = {"assignment": str(assignment), "trace": str(trace), "stderr": str(errors), "answer": str(answer),
+                **model_receipt(coordinator.definition)}
+        if "requested_model" in turn:
+            turn["argv"] = argv
         try:
             result = run_process(
                 argv, worktree, trace, errors, coordinator.deadline, input_path=assignment,
                 env={**offline_environment(), "TMPDIR": str(scratch)},
             )
             turn.update(result)
+            if trace.is_file():
+                turn.update(read_trace(trace, turn.get("requested_model")))
+            if "dispatch_error" in turn:
+                raise NativeDispatchError(turn)
             if result["timed_out"] or coordinator.runtime_expired():
                 raise WorkerError("The approved runtime expired during independent review.")
-            turn.update(read_trace(trace))
-            if result["exit_code"] != 0 or not turn["turn_completed"] or turn["denied"]:
+            if result["exit_code"] != 0 or not turn.get("turn_completed") or turn["denied"]:
                 raise WorkerError("The independent reviewer did not complete a successful, permitted turn.")
             if not turn["thread_id"] or turn["thread_id"] in used_threads:
                 raise WorkerError("Independent review requires a fresh thread for each turn.")
@@ -260,23 +272,26 @@ def final_checks(coordinator, name, revision):
     return {**receipt, "worktree": str(worktree), "receipt": str(artifacts / "checks.json")}
 
 
-def has_final_evidence(attempt, revision, commands, *, deadline=None):
+def has_final_evidence(attempt, revision, commands, *, requested=None, deadline=None):
     checks = attempt.get("checks")
     if attempt.get("revision") != revision or not exact_check(checks, revision, commands):
         return False
     path = checks.get("receipt")
     if not isinstance(path, str) or not Path(path).is_file():
         return False
-    return review_coverage(attempt.get("review"), revision, deadline=deadline)
+    return review_coverage(attempt.get("review"), revision, requested=requested, deadline=deadline)
 
 
 def verify_final_revision(coordinator, reviewer):
     state = coordinator.state
     revision = state["integration_sha"]
     commands = coordinator.definition["checks"]
+    requested = requested_settings(coordinator.definition)
     attempts = state.setdefault("final_verification", [])
     latest = attempts[-1] if attempts else {}
-    if has_final_evidence(latest, revision, commands):
+    if latest.get("revision") == revision and model_selection_failed(latest.get("review", {})):
+        return latest
+    if has_final_evidence(latest, revision, commands, requested=requested):
         if latest.get("passed"):
             return latest
         attempt = latest
@@ -300,7 +315,7 @@ def verify_final_revision(coordinator, reviewer):
             reviewer = reviewer if reviewer is not None else CodexReviewer()
             review = reviewer.review(coordinator, worktree, artifacts, revision)
             attempt["review"] = {**review, "worktree": str(worktree), "receipt": str(artifacts / "review.json")}
-            if not has_final_evidence(attempt, revision, commands, deadline=coordinator.deadline):
+            if not has_final_evidence(attempt, revision, commands, requested=requested, deadline=coordinator.deadline):
                 if coordinator.runtime_expired():
                     raise CoordinationError("The approved runtime expired during independent review.")
                 raise CoordinationError(review.get("reason") or
@@ -348,6 +363,7 @@ def ticket_report(state, ticket):
             evidence["worker"] = {
                 name: attempt["worker"][name] for name in (
                     "status", "thread_id", "trace", "stderr", "candidate_patch",
+                    *MODEL_EVIDENCE_FIELDS,
                 ) if name in attempt["worker"]
             }
         attempts.append(evidence)
@@ -463,6 +479,7 @@ def write_handback(coordinator, plan_file, reviewer=None, *, resume_entry=None):
     path = coordinator.artifacts / "handback.json"
     report = {
         "run_id": state["run_id"], "status": status, "reason": reason,
+        **requested_settings(definition),
         "approval_sha256": state["approval_sha256"], "checkout": definition["checkout"],
         "spec": {key: definition["spec"][key] for key in ("path", "sha256")},
         "checks": definition["checks"], "limits": definition["limits"], "permissions": definition["permissions"],

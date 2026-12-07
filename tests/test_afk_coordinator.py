@@ -133,6 +133,21 @@ class CoordinatorTests(unittest.TestCase):
     def fail_checks(self, *checkout_names):
         self.failure_config.write_text(json.dumps({"failed_checkouts": checkout_names}))
 
+    def test_rejected_model_stops_the_whole_run_including_independent_tickets(self):
+        reason = "Codex could not use approved model settings gpt-6.2-sol / medium."
+        worker = {"ticket": "a", "attempt": 1, "base": self.base, "status": "blocked", "reason": reason,
+                  "dispatch_error": {"kind": "selection_rejected", "message": "Fixture selection rejection."}}
+        with patch.object(self.adapter, "run_ticket", return_value=worker) as dispatch:
+            stopped = coordinator.launch(self.checkout, self.plan_file, self.approval, self.adapter)
+            repeated = resume(self.checkout, self.plan_file, self.approval, self.adapter)
+        self.assertEqual(stopped["status"], "paused")
+        self.assertEqual(stopped["reason"], reason)
+        self.assertEqual(stopped["tickets"]["a"]["attempts"][0]["phase"], "model_selection_failed")
+        self.assertEqual(stopped["tickets"]["c"]["attempts"], [])
+        self.assertEqual(local_git(self.checkout, "rev-parse", self.integration_ref), self.base)
+        self.assertEqual(repeated, stopped)
+        dispatch.assert_called_once()
+
     def launch(self):
         state = coordinator.launch(self.checkout, self.plan_file, self.approval, self.adapter)
         self.assertEqual(state, self.read_state())

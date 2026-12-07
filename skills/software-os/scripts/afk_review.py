@@ -77,10 +77,11 @@ def matching_verdict(record, binding):
     )
 
 
-def passing_turn(record, binding):
+def passing_turn(record, binding, *, requested=None):
     return (
         matching_verdict(record, binding) and record["verdict"] == "passed" and not record["blockers"]
-        and "reason" not in record
+        and "reason" not in record and "dispatch_error" not in record
+        and all(record.get(key) == value for key, value in (requested or {}).items())
         and type(record.get("exit_code")) is int and record["exit_code"] == 0
         and record.get("timed_out") is False and record.get("turn_completed") is True
         and record.get("denied") is False and isinstance(record.get("thread_id"), str)
@@ -88,7 +89,7 @@ def passing_turn(record, binding):
     )
 
 
-def review_coverage(evidence, revision, *, deadline=None):
+def review_coverage(evidence, revision, *, requested=None, deadline=None):
     """Verify the recorded review turns against the retained patch with bounded reads."""
     if not isinstance(evidence, dict) or not isinstance(evidence.get("receipt"), str):
         return False
@@ -101,7 +102,8 @@ def review_coverage(evidence, revision, *, deadline=None):
     binding = {key: evidence.get(key) for key in ("revision", "patch_size", "patch_sha256")}
     if (
         binding["revision"] != revision or evidence.get("passed") is not True or evidence.get("patch") != str(patch)
-        or "reason" in evidence
+        or "reason" in evidence or "dispatch_error" in evidence
+        or any(evidence.get(key) != value for key, value in (requested or {}).items())
         or type(evidence.get("format_version")) is not int or evidence["format_version"] != REVIEW_FORMAT
         or type(patch_size) is not int or patch_size < 0 or type(count) is not int
         or not 1 <= count <= min(max(1, patch_size), REVIEW_ASSIGNMENT_BYTES // 64)
@@ -132,7 +134,7 @@ def review_coverage(evidence, revision, *, deadline=None):
                 if len(contents) != length or not passing_turn(turn, {
                     **binding, "offset": offset, "length": length,
                     "slice_sha256": hashlib.sha256(contents).hexdigest(),
-                }) or turn["thread_id"] in threads:
+                }, requested=requested) or turn["thread_id"] in threads:
                     return False
                 digest.update(contents)
                 offset += length
@@ -142,7 +144,7 @@ def review_coverage(evidence, revision, *, deadline=None):
         overall = turn
         if count > 1:
             overall = read_review_json(receipt.parent / "synthesis" / "receipt.json")
-            if not passing_turn(overall, binding) or overall["thread_id"] in threads:
+            if not passing_turn(overall, binding, requested=requested) or overall["thread_id"] in threads:
                 return False
         return (
             (deadline is None or time.monotonic() < deadline)

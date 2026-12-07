@@ -26,7 +26,7 @@ import time
 
 import afk_coordinator as coordinator
 from afk_recovery import resume
-from afk_worker import write_receipt
+from afk_worker import dispatch_reason, model_receipt, write_receipt
 from test_afk_coordinator import ScriptedAdapter
 
 mode, checkout, plan, approval = sys.argv[1:]
@@ -52,6 +52,24 @@ class Adapter(ScriptedAdapter):
         with (root / 'dispatches.jsonl').open('a') as dispatches:
             dispatches.write(json.dumps([ticket, number, base]) + '\\n')
         worker = super().run_ticket(definition, ticket, number, base, deadline)
+        if mode in ('model-receipt', 'model-trace') and ticket == 'a':
+            worker.update(approval_sha256=approval, **model_receipt(definition))
+            artifacts = Path(worker['artifacts'])
+            message = 'model rerouted: gpt-6.2-sol -> gpt-6.2-astra (fixture)'
+            if mode == 'model-receipt':
+                worker.update(status='blocked', effective_model='gpt-6.2-astra', dispatch_error={
+                    'kind': 'model_rerouted', 'message': message,
+                })
+                worker['reason'] = dispatch_reason(worker)
+            else:
+                process = subprocess.Popen([sys.executable, '-c', 'pass'], start_new_session=True)
+                process.wait()
+                worker.update(status='running', pid=process.pid)
+                (artifacts / 'worker.jsonl').write_text(json.dumps({
+                    'type': 'item.completed', 'item': {'type': 'error', 'message': message},
+                }) + '\\n')
+            write_receipt(artifacts / 'worker.json', worker)
+            stop()
         if mode in ('preparing-worker', 'live-worker', 'ambiguous-worker') and ticket == 'a':
             worker['approval_sha256'] = approval
             artifacts = Path(worker['artifacts'])
@@ -362,6 +380,7 @@ class FixtureReviewer(CodexReviewer):
             **binding, "thread_id": f"release-A-review-{artifacts.name}", "verdict": "passed",
             "blockers": [], "summary": "The frozen release received the exact patch.",
             "exit_code": 0, "timed_out": False, "turn_completed": True, "denied": False,
+            **model_receipt(coord.definition),
         }
         write_receipt(artifacts / "receipt.json", receipt)
         return receipt
@@ -462,6 +481,7 @@ CodexAdapter = ReleaseB
         self.assertEqual(self.moves(), [a_commit])
         self.assertEqual(self.starts(), [["a", 1, self.base]])
 
+        self.model_config.unlink()
         accepted = cli("resume", *approval)
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
         handback = json.loads(accepted.stdout)
@@ -477,6 +497,11 @@ CodexAdapter = ReleaseB
         probe = Path(done["resume_authority"][0]["receipt"])
         self.assertEqual(json.loads(probe.read_text())["release"], "A")
         report = json.loads(Path(handback["handback"]).read_text())
+        self.assertEqual(report["requested_model"], a["definition"]["model"])
+        self.assertEqual(report["requested_reasoning_effort"], a["definition"]["reasoning_effort"])
+        review = report["verification"]["review"]
+        self.assertEqual(review["requested_model"], report["requested_model"])
+        self.assertEqual(review["requested_reasoning_effort"], report["requested_reasoning_effort"])
         self.assertEqual(report["resume_command"][1], str(current))
         self.assertFalse(any(directory.rglob("__pycache__")))
         refs = self.moves()
@@ -523,6 +548,24 @@ CodexAdapter = ReleaseB
         self.assertIn("without a process identity", state["reason"])
         self.assertEqual(self.starts(), [["a", 1, self.base]])
         self.assertEqual(self.moves(), [])
+
+    def test_interrupted_native_model_stop_preserves_evidence_and_never_dispatches_again(self):
+        for mode in ("model-receipt", "model-trace"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.invoke(mode, -signal.SIGKILL)
+                state = self.invoke("resume-final")
+                self.assertEqual(state["status"], "paused")
+                self.assertEqual(state["handback"]["status"], "paused")
+                self.assertIn("gpt-6.2-sol / medium", state["reason"])
+                attempt, = state["tickets"]["a"]["attempts"]
+                self.assertEqual(attempt["phase"], "model_selection_failed")
+                self.assertEqual(attempt["worker"]["dispatch_error"]["kind"], "model_rerouted")
+                self.assertEqual(attempt["worker"]["effective_model"], "gpt-6.2-astra")
+                self.assertEqual(self.starts(), [["a", 1, self.base]])
+                self.assertEqual(self.moves(), [])
+                self.assertEqual(self.invoke("resume-final"), state)
+                self.assertEqual(self.starts(), [["a", 1, self.base]])
 
     def test_live_interrupted_worker_is_preserved_until_its_group_exits(self):
         self.invoke("live-worker", -signal.SIGKILL)

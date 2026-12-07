@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from afk import (
-    COMMIT_ID, HEADING, PreflightError, definition_digest, git, offline_environment,
+    COMMIT_ID, CURRENT_SCHEMA, HEADING, RETAINED_SCHEMAS, PreflightError, definition_digest, git, offline_environment,
     require_base, require_fields, unique_fields, write_git_patch,
 )
 
@@ -21,6 +21,10 @@ from afk import (
 PROFILE = "software-os-afk"
 SCRATCH = ".software-os-scratch"
 DENIAL = re.compile(r"operation not permitted|permission denied|sandbox (?:policy|deni|violation)", re.I)
+MODEL_REROUTE = re.compile(r"model rerouted: \S+ -> (\S+) \(.*\)", re.DOTALL)
+MODEL_STOP = "model_selection_failed"
+MODEL_EVIDENCE_FIELDS = ("requested_model", "requested_reasoning_effort", "effective_model",
+                         "effective_reasoning_effort", "dispatch_error")
 WORKER_DECISION_PROPERTIES = {
     "outcome": {"type": "string", "enum": ["completed", "blocked"]},
     "reason": {"type": "string"},
@@ -55,6 +59,12 @@ finally:
 
 class WorkerError(Exception):
     """The host could not establish or preserve the attempt boundary."""
+
+
+class NativeDispatchError(WorkerError):
+    def __init__(self, receipt):
+        self.evidence = {name: receipt[name] for name in MODEL_EVIDENCE_FIELDS if name in receipt}
+        super().__init__(dispatch_reason(receipt))
 
 
 @dataclass(frozen=True)
@@ -152,7 +162,7 @@ def assignment(definition, attempt):
         "checks": definition["checks"], "scratch": str(attempt.scratch),
     }
     guidance = ""
-    if definition.get("schema_version") == 2:
+    if definition.get("schema_version") in RETAINED_SCHEMAS:
         spec["snapshot"] = str(attempt.artifacts / "spec.md")
         spec["sections"] = [
             {"heading": heading[1], "line": number}
@@ -247,30 +257,96 @@ def run_guarded(argv, cwd, deadline, env, stdin, stdout, stderr, on_start):
         return {"exit_code": exit_code, "timed_out": timed_out or (not raw and time.monotonic() >= deadline)}
 
 
-def read_trace(output):
+def requested_settings(definition):
+    if definition.get("schema_version") != CURRENT_SCHEMA:
+        return {}
+    return {"requested_model": definition["model"], "requested_reasoning_effort": definition["reasoning_effort"]}
+
+
+def model_receipt(definition):
+    requested = requested_settings(definition)
+    return {**requested, "effective_model": None, "effective_reasoning_effort": None} if requested else {}
+
+
+def selection_rejected(message, model):
+    if message == f"The '{model}' model is not supported when using Codex with a ChatGPT account.":
+        return True
+    # Codex 0.174.0 can wrap the provider's JSON error body in a status message.
+    offset = message.find("{")
+    if offset < 0:
+        return False
+    try:
+        payload, _ = json.JSONDecoder().raw_decode(message, offset)
+    except ValueError:
+        return False
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        return False
+    return (
+        error.get("param") == "reasoning.effort" and error.get("code") == "unsupported_value"
+        or error.get("code") == "model_not_found" and error.get("param") in (None, "model")
+    )
+
+
+def model_selection_failed(receipt):
+    error = receipt.get("dispatch_error") if isinstance(receipt, dict) else None
+    return isinstance(error, dict) and error.get("kind") in ("selection_rejected", "model_rerouted")
+
+
+def dispatch_reason(receipt):
+    message = receipt["dispatch_error"]["message"]
+    if model_selection_failed(receipt):
+        pair = f"{receipt['requested_model']} / {receipt['requested_reasoning_effort']}"
+        return f"Codex could not use approved model settings {pair}. A different pair requires fresh approval. {message}"
+    return message
+
+
+def read_trace(output, requested_model=None):
     threads = set()
     completed = False
     failed = False
     denied = False
+    failure = None
+    reroute = None
     with output.open(encoding="utf-8", errors="replace") as events:
         for line in events:
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(event, dict):
+                continue
             kind = event.get("type")
-            if kind == "thread.started" and event.get("thread_id"):
+            if kind == "thread.started" and isinstance(event.get("thread_id"), str) and event["thread_id"]:
                 threads.add(event["thread_id"])
             completed |= kind == "turn.completed"
             failed |= kind == "turn.failed"
-            item = event.get("item", {})
-            if kind == "item.completed" and item.get("type") == "command_execution" and item.get("exit_code") != 0:
-                denied |= bool(DENIAL.search(item.get("aggregated_output") or ""))
-    return {
+            if requested_model and kind == "turn.failed" and isinstance(event.get("error"), dict):
+                message = event["error"].get("message")
+                if isinstance(message, str) and message:
+                    failure = message
+            item = event.get("item")
+            if kind != "item.completed" or not isinstance(item, dict):
+                continue
+            if item.get("type") == "command_execution" and item.get("exit_code") != 0:
+                aggregated = item.get("aggregated_output")
+                denied |= isinstance(aggregated, str) and bool(DENIAL.search(aggregated))
+            if requested_model and item.get("type") == "error":
+                message = item.get("message")
+                if isinstance(message, str) and (match := MODEL_REROUTE.fullmatch(message)):
+                    reroute = (match[1], message)
+    evidence = {
         "thread_id": next(iter(threads)) if len(threads) == 1 else None,
         "turn_completed": completed and not failed,
         "denied": denied,
     }
+    if reroute:
+        model, message = reroute
+        evidence.update(effective_model=model, dispatch_error={"kind": "model_rerouted", "message": message})
+    elif failure:
+        kind = "selection_rejected" if selection_rejected(failure, requested_model) else "native_failure"
+        evidence["dispatch_error"] = {"kind": kind, "message": failure}
+    return evidence
 
 
 class CodexAdapter:
@@ -308,6 +384,14 @@ class CodexAdapter:
             "-c", 'shell_environment_policy.inherit="none"',
             "-c", f"shell_environment_policy.set={{{assignments}}}", "-",
         ]
+
+    def invocation_argv(self, definition, worktree, scratch, schema, answer):
+        selection = []
+        if definition.get("schema_version") == CURRENT_SCHEMA:
+            selection = ["--model", definition["model"], "-c",
+                         f"model_reasoning_effort={json.dumps(definition['reasoning_effort'])}"]
+        return [*self.worker_argv(worktree, scratch)[:-1], *selection,
+                "--output-schema", str(schema), "--output-last-message", str(answer), "-"]
 
     def probe(self, worktree, scratch, artifacts, deadline):
         """Demonstrate the current runtime can write inside and denies outside and metadata writes."""
@@ -379,7 +463,7 @@ class CodexAdapter:
         attempt = create_attempt(definition, ticket_id, number, base)
         path = attempt.artifacts / "worker.json"
         prompt = attempt.artifacts / "assignment.txt"
-        if definition.get("schema_version") == 2:
+        if definition.get("schema_version") in RETAINED_SCHEMAS:
             snapshot = attempt.artifacts / "spec.md"
             snapshot.write_bytes(definition["spec"]["markdown"].encode("utf-8"))
             snapshot.chmod(0o400)
@@ -391,12 +475,16 @@ class CodexAdapter:
             "status": "preparing", "approval_sha256": definition_digest(definition), "artifacts": str(attempt.artifacts),
             "assignment": str(prompt), "trace": str(trace), "stderr": str(errors),
             "sandbox": str(attempt.artifacts / "sandbox.json"),
+            **model_receipt(definition),
         }
         write_receipt(path, receipt)
         try:
             self.dispatch(definition, attempt, prompt, trace, errors, receipt, deadline)
         except (OSError, PreflightError, WorkerError) as error:
-            receipt.update(status="blocked", reason=str(error))
+            reason = str(error)
+            if model_selection_failed(receipt):
+                reason = f"{reason} {dispatch_reason(receipt)}"
+            receipt.update(status="blocked", reason=reason)
         write_receipt(path, receipt)
         return receipt
 
@@ -412,9 +500,7 @@ class CodexAdapter:
             "type": "object", "additionalProperties": False,
             "required": sorted(WORKER_DECISION_PROPERTIES), "properties": WORKER_DECISION_PROPERTIES,
         })
-        argv = self.worker_argv(attempt.worktree, attempt.scratch)[:-1] + [
-            "--output-schema", str(schema), "--output-last-message", str(answer), "-",
-        ]
+        argv = self.invocation_argv(definition, attempt.worktree, attempt.scratch, schema, answer)
         receipt.update(argv=argv, answer=str(answer), status="running", started_at=time.time())
 
         def started(pid):
@@ -427,15 +513,23 @@ class CodexAdapter:
         )
         receipt.update(outcome, finished_at=time.time())
         if trace.is_file():
-            receipt.update(read_trace(trace))
-        if outcome["timed_out"]:
+            receipt.update(read_trace(trace, receipt.get("requested_model")))
+        model_stop = model_selection_failed(receipt)
+        if outcome["timed_out"] and not model_stop:
             receipt.update(status="failed", reason="Worker exceeded the approved runtime.")
             return
         protected_tip = local_git(attempt.checkout, "rev-parse", "--verify", definition["base_ref"])
-        if (receipt["denied"] or metadata.read_bytes() != original or protected_tip != definition["base_sha"]
+        if (receipt.get("denied") or metadata.read_bytes() != original or protected_tip != definition["base_sha"]
                 or (outcome["exit_code"] and DENIAL.search(errors.read_text(encoding="utf-8", errors="replace")))):
-            receipt.update(status="permission_denied", reason="Worker encountered a denial or protected checkout state changed.")
-        elif outcome["exit_code"] or not receipt["thread_id"] or not receipt["turn_completed"]:
+            reason = "Worker encountered a denial or protected checkout state changed."
+            if model_stop:
+                reason += " " + dispatch_reason(receipt)
+            receipt.update(status="permission_denied", reason=reason)
+        elif model_stop:
+            receipt.update(status="blocked", reason=dispatch_reason(receipt))
+        elif "dispatch_error" in receipt:
+            receipt.update(status="failed", reason=dispatch_reason(receipt))
+        elif outcome["exit_code"] or not receipt.get("thread_id") or not receipt.get("turn_completed"):
             receipt.update(status="failed", reason="Native Codex did not complete one identifiable fresh turn.")
         else:
             decision = read_worker_decision(answer)

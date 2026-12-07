@@ -26,7 +26,9 @@ from afk import (
     verify_approval,
 )
 from afk_bundle import capture, require_running_release, retain, verify
-from afk_worker import SCRATCH, CodexAdapter, WorkerError, create_worktree, local_git, write_receipt
+from afk_worker import (
+    MODEL_STOP, SCRATCH, CodexAdapter, WorkerError, create_worktree, local_git, model_selection_failed, write_receipt,
+)
 
 
 class CoordinationError(Exception):
@@ -268,6 +270,9 @@ class Coordinator:
             raise CoordinationError(f"Worker receipt did not match the assignment for {ticket_id}.")
         attempt["worker"] = worker
         self.save()
+        if model_selection_failed(worker):
+            self.stop_for_model(attempt)
+            return
         if worker["status"] != "candidate":
             self.fail_attempt(
                 attempt, "worker_failed", worker.get("reason", "The worker provided no usable candidate."),
@@ -385,6 +390,10 @@ class Coordinator:
             attempt.update(phase=phase, reason=reason)
             self.state["tickets"][attempt["ticket"]].update(status="awaiting_review", reason=reason)
         self.save()
+
+    def stop_for_model(self, attempt):
+        attempt["finished_at"] = time.time()
+        self.pause(attempt["worker"]["reason"], attempt, MODEL_STOP)
 
 
 def stage_launch(checkout, plan_file, approval):

@@ -10,7 +10,10 @@ from uuid import uuid4
 from afk import COMMIT_ID, RETAINED_SCHEMAS, PreflightError, exact_check, resume_record, revalidate_definition, unique_fields
 from afk_bundle import require_running_release, verify
 from afk_coordinator import Coordinator, CoordinationError, direct_ref_tip, run_lock, sync_directory, update_ref
-from afk_worker import CodexAdapter, WorkerError, local_git
+from afk_worker import (
+    MODEL_STOP, CodexAdapter, WorkerError, dispatch_reason, local_git, model_selection_failed, read_trace,
+    requested_settings, write_receipt,
+)
 
 
 def read_record(path):
@@ -171,6 +174,11 @@ class Recovery:
         old = self.state["integration_sha"]
         if attempt["expected_integration_sha"] != old:
             raise CoordinationError("The interrupted attempt has a different verified base than the journal.")
+        if phase == MODEL_STOP:
+            coord.require_integration_tip(old)
+            if self.state["status"] != "paused":
+                raise CoordinationError("A stopped model selection requires a paused run.")
+            return
         if phase == "dispatching":
             coord.require_integration_tip(old)
             self.recover_worker(attempt)
@@ -241,6 +249,11 @@ class Recovery:
             if worker.get("status") not in ("preparing", "running", "candidate", "failed", "blocked", "permission_denied"):
                 raise CoordinationError("The interrupted worker has an unrecognized receipt.")
             attempt["worker"] = worker
+            if worker["status"] == "running":
+                self.recover_model_trace(worker, artifacts / "worker.jsonl", path)
+            if model_selection_failed(worker):
+                coord.stop_for_model(attempt)
+                return
         self.require_runtime()
         self.prove_authority()
         self.mark_running(attempt)
@@ -253,6 +266,18 @@ class Recovery:
         else:
             coord.fail_attempt(attempt, "worker_interrupted", "Interrupted worker worktree and evidence were preserved.",
                                retryable=True)
+
+    def recover_model_trace(self, worker, trace, receipt):
+        requested = requested_settings(self.definition)
+        if not requested or any(worker.get(key) != value for key, value in requested.items()):
+            return
+        if trace.resolve() != trace or not trace.is_file():
+            return
+        evidence = read_trace(trace, requested["requested_model"])
+        if model_selection_failed(evidence):
+            worker.update(evidence, status="blocked")
+            worker["reason"] = dispatch_reason(worker)
+            write_receipt(receipt, worker)
 
     def verify_candidate(self, attempt):
         coord = self.coordinator

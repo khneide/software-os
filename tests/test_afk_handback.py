@@ -232,8 +232,76 @@ class HandbackTests(unittest.TestCase):
         for assignment in slices:
             self.assertLessEqual(assignment["length"], PATCH_SLICE_BYTES)
             self.assertEqual(hashlib.sha256(delivered_bytes(assignment)).hexdigest(), assignment["slice_sha256"])
+        directory = Path(evidence["receipt"]).parent
+        paths = sorted(directory.glob("slice-*/receipt.json")) + [directory / "synthesis/receipt.json"]
+        self.assertEqual(len(paths), len(slices) + 1)
+        requested = {"requested_model": "gpt-6.2-sol", "requested_reasoning_effort": "medium"}
+        for path in paths:
+            turn = json.loads(path.read_text())
+            self.assertEqual({name: turn[name] for name in requested}, requested)
+            self.assertIn('permissions.software-os-afk.filesystem={":root"="read"}', turn["argv"])
+            index = turn["argv"].index("--model")
+            self.assertEqual(turn["argv"][index:index + 4],
+                             ["--model", "gpt-6.2-sol", "-c", 'model_reasoning_effort="medium"'])
+            self.assertIsNone(turn["effective_model"])
+            self.assertIsNone(turn["effective_reasoning_effort"])
+        self.assertTrue(review_coverage(evidence, report["integration_sha"], requested=requested))
         self.assertEqual(self.report(self.resume()), report)
         self.assertEqual(len(self.reviewer.assignments), len(slices) + 1)
+
+        # Reuse also checks the requested pair on saved individual turns.
+        turn = json.loads(paths[-1].read_text())
+        write_receipt(paths[-1], {**turn, "requested_reasoning_effort": "low"})
+        self.assertFalse(review_coverage(evidence, report["integration_sha"], requested=requested))
+        self.assertEqual(self.report(self.resume())["status"], "verified")
+        self.assertEqual(len(self.reviewer.calls), 2)
+
+    def test_review_selection_rejection_stops_future_turns_under_that_approval(self):
+        self.use_large_candidate()
+        error = {"error": {"code": "unsupported_value", "param": "reasoning.effort"}}
+        message = f"unexpected status 400 Bad Request: {json.dumps(error)}"
+
+        def reject(assignment, answer, events, result):
+            events[-1] = {"type": "turn.failed", "error": {"message": message}}
+            result["exit_code"] = 1
+            answer.clear()
+
+        self.plan["reasoning_effort"] = "minimal"
+        self.reviewer.alter_answer = reject
+        report = self.report(self.launch())
+        self.assertEqual(report["status"], "awaiting_verification")
+        self.assertIn("gpt-6.2-sol / minimal", report["reason"])
+        self.assertIn(message, report["reason"])
+        review = report["verification"]["review"]
+        self.assertEqual(review["dispatch_error"], {"kind": "selection_rejected", "message": message})
+        directory = Path(review["receipt"]).parent
+        turn = json.loads((directory / "slice-000001/receipt.json").read_text())
+        self.assertEqual(turn["dispatch_error"], review["dispatch_error"])
+        self.assertEqual(turn["requested_reasoning_effort"], "minimal")
+        self.assertIsNone(turn["effective_model"])
+        self.assertEqual(len(self.reviewer.assignments), 1)
+        self.assertEqual(self.report(self.resume()), report)
+        self.assertEqual(len(self.reviewer.assignments), 1)
+
+    def test_review_transient_error_can_retry_with_the_same_requested_settings(self):
+        message = "workspace routing discovery failed"
+
+        def fail(assignment, answer, events, result):
+            events[-1] = {"type": "turn.failed", "error": {"message": message}}
+            result["exit_code"] = 1
+            answer.clear()
+
+        self.reviewer.alter_answer = fail
+        report = self.report(self.launch())
+        first = report["verification"]["review"]
+        self.assertEqual(report["status"], "awaiting_verification")
+        self.assertEqual(first["dispatch_error"], {"kind": "native_failure", "message": message})
+        self.reviewer.alter_answer = None
+        report = self.report(self.resume())
+        self.assertEqual(report["status"], "verified")
+        second = report["verification"]["review"]
+        for key in ("requested_model", "requested_reasoning_effort"):
+            self.assertEqual(first[key], second[key])
 
     def test_slice_boundaries_preserve_all_bytes_at_the_limit(self):
         temporary = self.root / "patch"
