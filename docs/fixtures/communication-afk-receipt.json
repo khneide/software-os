@@ -1,0 +1,9 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "host_check / exit_code": 0,
+    "host_check / tests_passed": 7,
+    "reviewer / final_json / verdict": "passed"
+  }
+}
