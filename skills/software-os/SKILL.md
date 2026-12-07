@@ -29,6 +29,8 @@ For a new GitHub-backed AFK run, GitHub feature planning, or a request to inspec
 
 Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The session's working directory may be a launch location for work elsewhere. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
 
+Once the scope is clear, apply the [model and reasoning effort guidance](references/interactive.md#model-and-reasoning-effort) before starting the selected workflow.
+
 | Request | Workflow |
 | --- | --- |
 | Assess or triage an incoming report or issue | [Intake](references/discovery.md#intake) |

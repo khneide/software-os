@@ -1,5 +1,20 @@
 # Interactive development
 
+## Model and reasoning effort
+
+Once the scope is clear, assess open decisions, the consequences of an error, and how directly you can verify the result. Complete the settings check and decide whether to offer advice before launching upstream procedures, making edits, running project checks, or delegating. An explicit choice to use the current settings or continue with them applies for the task. Reassess only when new evidence materially changes the scope or risk.
+
+| Evidence about the work | Suggested starting pair |
+| --- | --- |
+| A failing test isolates a regression, or an existing pattern covers a bounded feature | GPT-6.2 Sol / medium |
+| A settled design spans several components and requires sustained work through successive tests and revisions | GPT-6.2 Sol / xhigh |
+| A system design has known requirements and several credible approaches to compare | GPT-6.2 Astra / medium |
+| An open-ended design or difficult diagnosis has competing explanations, uncertain assumptions, and costly failure modes | GPT-6.2 Astra / xhigh |
+
+Use the client’s authoritative settings for this turn if it provides them. For the Codex terminal UI, a local reader supports CLI `0.174.0`. Use `python3 -B -c 'import secrets; print("software-os-model-" + secrets.token_hex(16))'` to generate a fresh marker. In a separate tool call, run `python3 -B "<skill directory>/scripts/model_settings.py" <marker>`, substituting the absolute path in the selected installation and the literal generated marker. The reader checks the invoking thread’s record for that call and prints only `model` and `reasoning_effort`. A JSON `null` means that field is unknown. Missing access, unsupported clients or versions, and a call absent from the rollout lead to unknown settings. Project configuration and the model catalog describe defaults and available choices.
+
+When the verified pair fits, proceed without a model discussion. Compare only verified fields. For a material mismatch, give one concise suggestion, the reason tied to the task, and a chance to switch or continue. End that turn after the suggestion so the user can respond. If the user elects to continue, carry on without repeating the recommendation for the same scope. When settings are unknown and the task evidence warrants a recommendation, name the suggested starting pair and the reason without asserting the active settings, then proceed.
+
 ## Project context and rigor
 
 1. Confirm the target checkout and applicable repository instructions. Inspect the relevant source, callers, tests, and authoritative project docs or tracker. Record the current revision, branch or detached checkout, and existing changes before editing. Preserve unrelated work and follow local conventions.
