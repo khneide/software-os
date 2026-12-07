@@ -1,0 +1,53 @@
+{
+  "report": {
+    "run_id": "00000000000000000000000000000004",
+    "status": "partial",
+    "reason": null,
+    "approval_sha256": "cbf66af61dd9b864888cc42eaac1f3907a7d6d06ef3a5beb56bd904b7ad4d39f",
+    "last_verified_sha": "741a26c8a26e11559c442f3fed5d6e38ef507ca8",
+    "tickets": [
+      {
+        "id": "43-github-9043",
+        "status": "blocked",
+        "reason": "Checks failed on the candidate SHA.",
+        "blocked_by": [],
+        "accepted_commit": null
+      },
+      {
+        "id": "44-github-9044",
+        "status": "blocked",
+        "reason": "Waiting for verified prerequisites: 43-github-9043.",
+        "blocked_by": [
+          "43-github-9043"
+        ],
+        "accepted_commit": null
+      },
+      {
+        "id": "45-github-9045",
+        "status": "verified",
+        "reason": null,
+        "blocked_by": [],
+        "accepted_commit": "741a26c8a26e11559c442f3fed5d6e38ef507ca8"
+      }
+    ]
+  },
+  "definition": {
+    "spec": {
+      "markdown": "# 42: Issue 42\n\n## GitHub source\n\n### Metadata\n\n~~~json\n{\n  \"authority_url\": \"https://github.com/acme/equipment/issues/42\",\n  \"comments\": [],\n  \"issue\": {\n    \"id\": 9042,\n    \"number\": 42,\n    \"title\": \"Issue 42\",\n    \"url\": \"https://github.com/acme/equipment/issues/42\"\n  },\n  \"repository\": {\n    \"full_name\": \"acme/equipment\",\n    \"id\": 701,\n    \"url\": \"https://github.com/acme/equipment\"\n  }\n}\n~~~\n\n### Authoritative issue body\n\n~~~markdown\nDeliver the approved change.\n~~~\n"
+    },
+    "tickets": [
+      {
+        "id": "43-github-9043",
+        "markdown": "# 43: Issue 43\n<!-- software-os github-ticket v1 -->\n\nStatus: ready-for-agent\nBlocked by: None.\n\n- [ ] Record change.\n\n## GitHub source\n\n### Metadata\n\n~~~json\n{\n  \"acceptance\": {\n    \"criteria\": [\n      \"Record change.\"\n    ],\n    \"source\": \"issue\",\n    \"url\": \"https://github.com/acme/equipment/issues/43\"\n  },\n  \"authority_url\": \"https://github.com/acme/equipment/issues/43\",\n  \"comments\": [],\n  \"issue\": {\n    \"id\": 9043,\n    \"number\": 43,\n    \"title\": \"Issue 43\",\n    \"url\": \"https://github.com/acme/equipment/issues/43\"\n  },\n  \"relationships\": {\n    \"blocker_source\": \"native\",\n    \"blockers\": [],\n    \"completed_blockers\": [],\n    \"membership\": null,\n    \"selected_blockers\": []\n  },\n  \"repository\": {\n    \"full_name\": \"acme/equipment\",\n    \"id\": 701,\n    \"url\": \"https://github.com/acme/equipment\"\n  }\n}\n~~~\n\n### Authoritative issue body\n\n~~~markdown\nDeliver the approved change.\n~~~\n"
+      },
+      {
+        "id": "44-github-9044",
+        "markdown": "# 44: Issue 44\n<!-- software-os github-ticket v1 -->\n\nStatus: ready-for-agent\nBlocked by: #43\n\n- [ ] Record change.\n\n## GitHub source\n\n### Metadata\n\n~~~json\n{\n  \"acceptance\": {\n    \"criteria\": [\n      \"Record change.\"\n    ],\n    \"source\": \"brief\",\n    \"url\": \"https://github.com/acme/equipment/issues/44#issuecomment-70\"\n  },\n  \"authority_url\": \"https://github.com/acme/equipment/issues/44#issuecomment-70\",\n  \"comments\": [\n    {\n      \"id\": 70,\n      \"url\": \"https://github.com/acme/equipment/issues/44#issuecomment-70\"\n    }\n  ],\n  \"issue\": {\n    \"id\": 9044,\n    \"number\": 44,\n    \"title\": \"Issue 44\",\n    \"url\": \"https://github.com/acme/equipment/issues/44\"\n  },\n  \"relationships\": {\n    \"blocker_source\": \"native\",\n    \"blockers\": [\n      {\n        \"id\": 9043,\n        \"number\": 43,\n        \"title\": \"Issue 43\",\n        \"url\": \"https://github.com/acme/equipment/issues/43\"\n      }\n    ],\n    \"completed_blockers\": [],\n    \"membership\": null,\n    \"selected_blockers\": [\n      43\n    ]\n  },\n  \"repository\": {\n    \"full_name\": \"acme/equipment\",\n    \"id\": 701,\n    \"url\": \"https://github.com/acme/equipment\"\n  }\n}\n~~~\n\n### Issue body\n\n~~~markdown\nDeliver the approved change.\n~~~\n\n### Authoritative comment #70\n\n~~~markdown\n## Agent Brief\n- [ ] Record change.\n~~~\n"
+      },
+      {
+        "id": "45-github-9045",
+        "markdown": "# 45: Issue 45\n<!-- software-os github-ticket v1 -->\n\nStatus: ready-for-agent\nBlocked by: None.\n\n- [ ] Record change.\n\n## GitHub source\n\n### Metadata\n\n~~~json\n{\n  \"acceptance\": {\n    \"criteria\": [\n      \"Record change.\"\n    ],\n    \"source\": \"issue\",\n    \"url\": \"https://github.com/acme/equipment/issues/45\"\n  },\n  \"authority_url\": \"https://github.com/acme/equipment/issues/45\",\n  \"comments\": [],\n  \"issue\": {\n    \"id\": 9045,\n    \"number\": 45,\n    \"title\": \"Issue 45\",\n    \"url\": \"https://github.com/acme/equipment/issues/45\"\n  },\n  \"relationships\": {\n    \"blocker_source\": \"native\",\n    \"blockers\": [],\n    \"completed_blockers\": [],\n    \"membership\": null,\n    \"selected_blockers\": []\n  },\n  \"repository\": {\n    \"full_name\": \"acme/equipment\",\n    \"id\": 701,\n    \"url\": \"https://github.com/acme/equipment\"\n  }\n}\n~~~\n\n### Authoritative issue body\n\n~~~markdown\nDeliver the approved change.\n~~~\n"
+      }
+    ]
+  }
+}

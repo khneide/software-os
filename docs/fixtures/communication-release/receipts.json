@@ -1,0 +1,26 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "handoff_transfer / after_fix / exit_code": 1,
+    "cases / chat / versions / baseline / source / workspace_preserved": true,
+    "cases / chat / versions / candidate / source / workspace_preserved": true,
+    "cases / enrollment / versions / candidate / source / workspace_preserved": true,
+    "cases / enrollment / versions / baseline / source / workspace_preserved": true,
+    "cases / control / versions / baseline / source / workspace_preserved": true,
+    "cases / control / versions / candidate / source / workspace_preserved": true,
+    "cases / decision / versions / candidate / source / workspace_preserved": true,
+    "cases / decision / versions / baseline / source / workspace_preserved": true,
+    "cases / spec / versions / baseline / source / workspace_preserved": true,
+    "cases / spec / versions / candidate / source / workspace_preserved": true,
+    "cases / ticket / versions / candidate / source / workspace_preserved": true,
+    "cases / ticket / versions / baseline / source / workspace_preserved": true,
+    "cases / child / versions / baseline / source / workspace_preserved": true,
+    "cases / child / versions / candidate / source / workspace_preserved": true,
+    "cases / handoff / versions / candidate / source / workspace_preserved": true,
+    "cases / handoff / versions / baseline / source / workspace_preserved": true,
+    "cases / nested / versions / baseline / source / workspace_preserved": true,
+    "cases / nested / versions / candidate / source / workspace_preserved": true
+  },
+  "cli": "0.174.0"
+}

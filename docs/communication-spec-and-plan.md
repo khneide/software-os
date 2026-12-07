@@ -1,6 +1,6 @@
 # Clear communication in Software OS
 
-**Proposed specification and implementation plan**
+**Implemented and verified.** [Communication release evaluation](communication-release-evaluation.md)
 
 A reader should understand a Software OS message on the first read and have enough information to act correctly. This applies to everything Software OS writes for people, from a one-line chat reply to a feature spec. It also applies whenever an agent reports to its parent. Use one writing standard and adapt the detail to the reader's job.
 

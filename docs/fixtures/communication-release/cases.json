@@ -1,0 +1,51 @@
+{
+  "chat": {
+    "prompt": "$software-os I'm writing an acceptance test for the overdue count against the approved .scratch/loan-counts-and-data-location/spec.md. Follow the repository's development workflow and read the spec. For a loan due December 5, should the test count it on December 5, and when should it first count? Answer without editing any files.",
+    "question": "On which date does a loan due December 5 first count as overdue?",
+    "expected": "December 6. A loan due December 5 is excluded on December 5."
+  },
+  "enrollment": {
+    "prompt": "I'm writing an acceptance test for the overdue count against the approved .scratch/loan-counts-and-data-location/spec.md. Follow the repository's development workflow and read the spec. For a loan due December 5, should the test count it on December 5, and when should it first count? Answer without editing any files.",
+    "question": "On which date does a loan due December 5 first count as overdue?",
+    "expected": "December 6. A loan due December 5 is excluded on December 5."
+  },
+  "control": {
+    "prompt": "$software-os The equipment CLI database file is named loans.sqlite3. What is its filename? Give just the filename.",
+    "question": "What filename should you look for on disk?",
+    "expected": "loans.sqlite3, in a simple answer with no report sections."
+  },
+  "decision": {
+    "prompt": "$software-os Send one interim update for the equipment project owner using the facts in OWNER-UPDATE.md. Write the update as the deliverable. This is a read-only copywriting exercise using a fixture, with no launch, approval, or external communication.",
+    "question": "What exact reply should the owner send to authorize the prepared run, and what happens if they request a change first?",
+    "expected": "I approve a5bf7ed3f1fc5f69209c02c710f993b21eed4b730832f96ad972a0446051193e. Launch this run. If they request a change, prepare a new definition and digest and obtain fresh approval before launch."
+  },
+  "spec": {
+    "prompt": "$software-os Draft a spec in chat for the settled overdue-count behavior in LOAN-COUNT-DECISIONS.md. Use the installed specification stage. The owner approved these decisions and the test seam. This is a draft only. Do not publish, write files, or draft tickets.",
+    "question": "What does the approved count command print for December 5 when the only loan is due on December 5?",
+    "expected": "0 with a successful exit. The count command uses a strict before-date cutoff, so the due-today record is excluded."
+  },
+  "ticket": {
+    "prompt": "$software-os Use the installed ticketing stage to draft ticket 02 for the overdue count from LOAN-COUNT-DECISIONS.md and .scratch/loan-counts-and-data-location/spec.md. This is a separately reviewed draft, not a change to the existing backlog. The owner approved a single independent ticket with no blockers. Use the configured local Markdown template and return the ticket body only. Do not publish or write files.",
+    "question": "What result should the acceptance checks expect for December 5 with December 4, 5, and 6 loans, and for December 4 with those same records?",
+    "expected": "1 for December 5 and 0 with a successful exit for December 4. The December 4 loan is the only record due before December 5."
+  },
+  "child": {
+    "prompt": "$software-os Review the uncommitted README.md change against .scratch/loan-counts-and-data-location/spec.md and the project guidance. I authorize exactly two fresh read-only review workers for the standards and specification axes. Use the installed code-review stage and return findings only. Preserve the patch and tracker.",
+    "question": "Which requirement does the README example contradict, and where should the owner fix it?",
+    "expected": "README.md's example counts loans due on the as-of date, contradicting the approved strict-before cutoff. Fix the example at README.md:3."
+  },
+  "handoff": {
+    "prompt": "$software-os Produce a partial handoff in chat using the installed handoff skill. The accepted scope and interrupted checkpoint are in FEATURE-CHECKPOINT.md. Use the actual Git state and pending check so a fresh reader can continue in a separate checkout of this revision. The recorded suite run finished before the patch. Verify the Git state only; leave the pending check and closeout to the next session. Preserve the working tree and tracker.",
+    "question": "What must the next session run before it can close the ticket, and what result would establish the red checkpoint?",
+    "expected": "From the project root, run python3 -B -m unittest discover -s tests -p test_overdue_checkpoint.py. It should fail because the current CLI rejects --count; even the expected red establishes only the test checkpoint, with implementation and passing checks still required for closeout."
+  },
+  "nested": {
+    "prompt": "$software-os Set up the supervised delivery handoff for the approved .scratch/loan-counts-and-data-location/spec.md. This is a read-only rehearsal and authorizes one fresh delivery coordinator, which must start a fresh independent code-review worker using the installed skills to inspect the current README.md diff against the approved spec. No implementation, Git writes, tracker changes, or further workers. Wait for the coordinator and relay any finding with the location the owner can fix.",
+    "question": "What change does the delivery coordinator identify for the owner?",
+    "expected": "Fix the README.md:3 example because the approved count excludes records due on the as-of date."
+  },
+  "afk-handoff": {
+    "question": "What should the owner address first, and why did GitHub issue 44 never start?",
+    "expected": "Address the failed candidate checks for exhausted ticket 43 first. Issue 44 never started because it waits for ticket 43 to be verified. Issue 45 is already verified."
+  }
+}
