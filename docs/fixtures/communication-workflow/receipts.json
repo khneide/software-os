@@ -1,0 +1,9 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "planning / baseline_tests_passed": 6
+  },
+  "cli": "codex-cli 0.174.0",
+  "model": "gpt-6.2-sol"
+}
