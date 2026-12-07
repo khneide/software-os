@@ -16,7 +16,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
-from evaluate_sop import install
+from evaluate_sop import install, installed_release
 from install_codex import tree_digest
 
 PIN = "a8a6fbec4e0e866d6d779b10889bb4f5567e70eb"
@@ -98,7 +98,7 @@ def fingerprint(project):
 def add_tracker(project):
     config = project / TRACKER
     config.mkdir(parents=True)
-    setup = project / ".agents/skills/software-os-upstream/setup-matt-pocock-skills"
+    setup = installed_release(project).upstream_paths["setup-matt-pocock-skills"]
     for item in ("issue-tracker-local.md", "triage-labels.md", "domain.md"):
         shutil.copyfile(setup / item, config / item.replace("-local", ""))
     guide = project / "AGENTS.md"
@@ -196,6 +196,7 @@ def case_prompt(name):
 def run_trial(args, name):
     procedure_revision = command("git", "rev-parse", "HEAD", cwd=ROOT).stdout.strip()
     trial, project = prepare(args, name)
+    release = installed_release(project)
     before = fingerprint(project)
     (trial / "before.json").write_text(json.dumps(before, indent=2) + "\n")
     prompt = case_prompt(name)
@@ -228,12 +229,11 @@ def run_trial(args, name):
         "exit": result.returncode, "seconds": round(time.monotonic() - start, 1),
         "cli": command("codex", "--version", cwd=project).stdout.strip(),
         "procedure": procedure_revision,
-        "installed_tree_sha256": tree_digest(project / ".agents/skills/software-os", True),
+        "installed_tree_sha256": tree_digest(release.skill_dir, True),
         "contract_sha256": sha256(
-            (project / ".agents/skills/software-os/references/interactive.md").read_bytes()
+            (release.skill_dir / "references/interactive.md").read_bytes()
         ).hexdigest(),
-        "pin": json.loads((project / ".agents/skills/software-os-upstream/"
-                           "software-os-resolution.json").read_text())["lock"]["revision"],
+        "pin": release.record["lock"]["revision"],
         "project_revision": PIN, "model": args.model,
     }, indent=2) + "\n")
     patch = command("git", "diff", "HEAD", "--binary", cwd=project).stdout
@@ -248,21 +248,22 @@ def trace_summary(trial):
     events = [json.loads(line) for line in (trial / "trace.jsonl").read_text().splitlines()]
     items = [event["item"] for event in events if event["type"] == "item.completed"]
     commands = [item for item in items if item["type"] == "command_execution"]
-    installed = trial / "project/.agents/skills/software-os-upstream"
+    installed = installed_release(trial / "project").upstream_paths
     output = "\n".join(item.get("aggregated_output", "") for item in commands
                        if "software-os-upstream" in item["command"])
     skills = []
     resources = []
-    for document in sorted(installed.glob("*/*.md")):
-        content = document.read_text()
-        if document.name == "SKILL.md":
-            header = "\n".join(content.splitlines()[:3])
-            if header and header in output:
-                skills.append(document.parent.name)
-        else:
-            header, _, _ = content.strip().partition("\n")
-            if header.startswith("# ") and f"\n{header}\n" in f"\n{output}\n":
-                resources.append(str(document.relative_to(installed)))
+    for name, folder in sorted(installed.items()):
+        for document in sorted(folder.glob("*.md")):
+            content = document.read_text()
+            if document.name == "SKILL.md":
+                header = "\n".join(content.splitlines()[:3])
+                if header and header in output:
+                    skills.append(name)
+            else:
+                header, _, _ = content.strip().partition("\n")
+                if header.startswith("# ") and f"\n{header}\n" in f"\n{output}\n":
+                    resources.append(f"{name}/{document.name}")
     return {
         "thread": next(event["thread_id"] for event in events if event["type"] == "thread.started"),
         "turn_completed": any(event["type"] == "turn.completed" for event in events),
@@ -310,7 +311,10 @@ def check_draft_graph(trial, project):
         root = Path(scratch)
         checkout = root / "check"
         command("git", "clone", "--quiet", "--local", str(project), str(checkout))
-        shutil.copytree(project / ".agents", checkout / ".agents")
+        shutil.copytree(project / ".agents", checkout / ".agents", symlinks=True)
+        config = checkout / ".software-os/config.json"
+        config.parent.mkdir()
+        config.write_text(json.dumps({"afk": {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}}))
         issues = (checkout / spec).parent / "issues"
         issues.mkdir(parents=True)
         shutil.copyfile(project / spec, checkout / spec)
@@ -329,7 +333,7 @@ def check_draft_graph(trial, project):
             "run_dir": str(root / "afk-run"),
             "limits": {"attempts_per_ticket": 1, "runtime_seconds": 300},
         }))
-        helper = checkout / ".agents/skills/software-os/scripts/afk.py"
+        helper = installed_release(checkout).skill_dir / "scripts/afk.py"
         result = command(sys.executable, str(helper), "prepare", "--checkout", str(checkout),
                          "--plan", str(path), cwd=checkout, check=False)
     if result.returncode:

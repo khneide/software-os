@@ -54,7 +54,7 @@ mkdir "$case_dir"
 
 python3 "$equipment" setup --case "$case_name" --checkout "$checkout" > "$case_dir/setup.json"
 base_sha=$(git -C "$checkout" rev-parse refs/heads/main)
-python3 -B - "$source_root" "$checkout" > "$case_dir/install.txt" <<'PY'
+skill_dir=$(python3 -B - "$source_root" "$checkout" 2> "$case_dir/install.txt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -63,11 +63,17 @@ sys.path.insert(0, str(source / "scripts"))
 from evaluate_sop import install
 from install_codex import tree_digest
 
-print(install(source, checkout), end="")
-print("Installed Software OS tree SHA-256:",
-      tree_digest(checkout / ".agents/skills/software-os", ignore_cache=True))
+print(install(source, checkout), end="", file=sys.stderr)
+try:
+    from evaluate_sop import installed_release
+except ImportError:
+    skill_dir = checkout / ".agents/skills/software-os"
+else:
+    skill_dir = installed_release(checkout).skill_dir
+print("Installed Software OS tree SHA-256:", tree_digest(skill_dir, ignore_cache=True), file=sys.stderr)
+print(skill_dir)
 PY
-skill_dir="$checkout/.agents/skills/software-os"
+)
 afk="$skill_dir/scripts/afk.py"
 
 python3 "$tracker" capture --skill-dir "$skill_dir" --output "$case_dir/before" \
@@ -79,9 +85,12 @@ python3 "$tracker" import --skill-dir "$skill_dir" --log "$case_dir/import-reque
 
 If the importer needs an authority decision, resolve it with the owner. Pass any chosen `--brief-url` and agreed verbatim `--criterion NUMBER:TEXT` arguments through `authority`. If setup or edits change tracker state, take a new baseline and keep failed or superseded attempts outside the accepted case evidence. Use fresh evidence paths for a new capture or import.
 
-Draft the run using the imported paths. This example proposes two attempts per ticket and a 30-minute runtime for each disposable run.
+Draft the run using the imported paths. This example sets Sol with medium effort as the disposable checkout's default and proposes two attempts per ticket and a 30-minute runtime. The default also lets earlier releases use the same draft shape.
 
 ```bash
+mkdir -p "$checkout/.software-os"
+printf '%s\n' '{"afk":{"model":"gpt-6.2-sol","reasoning_effort":"medium"}}' \
+    > "$checkout/.software-os/config.json"
 python3 - "$case_dir/import.json" "$base_sha" "$integration_ref" "$ticket_prefix" \
     "$run_dir" > "$plan" <<'PY'
 import json
@@ -104,7 +113,7 @@ PY
 python3 "$afk" prepare --checkout "$checkout" --plan "$plan" > "$case_dir/prepared.json"
 ```
 
-Present the complete definition and proposed digest with the source repository and target checkout, scope and ticket links, authority links and criteria, blocker graph and any completed-blocker assumptions, base, checks, and local destinations and limits. Require an explicit owner reply approving the exact digest and authorizing launch for that case. Retain the reply with the evidence and set `owner_approved_digest` from that reply. Obtain approval again if the proposal changes. [Exact digest approval](../skills/software-os/references/afk.md#obtain-and-verify-approval)
+Present the complete definition and proposed digest with the source repository and target checkout, scope and ticket links, authority links and criteria, blocker graph and any completed-blocker assumptions, base, checks, and local destinations and limits. For schema 3, show the resolved model, effort, and source. Require an explicit owner reply approving the exact digest and authorizing launch for that case. Retain the reply with the evidence and set `owner_approved_digest` from that reply. Obtain approval again if the proposal changes. [Exact digest approval](../skills/software-os/references/afk.md#obtain-and-verify-approval)
 
 ## Launch and capture the handback
 

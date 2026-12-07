@@ -32,6 +32,8 @@ Open a fresh Codex session in your project by running `codex` there. Try asking 
 $software-os Onboard this repository and establish a baseline from the project's own checks.
 ```
 
+Software OS can suggest a model and reasoning effort based on the task and the settings available for the current turn. For unattended runs, the model and effort appear in the definition you approve. You can also save an AFK default in the project's `.software-os/config.json`. [Interactive guidance](skills/software-os/references/interactive.md#model-and-reasoning-effort) · [AFK project default](skills/software-os/references/afk.md#draft-the-run)
+
 ## Make it the repository default in Codex
 
 You can opt in from a Codex session in the worktree. Start a fresh session after changing enrollment.

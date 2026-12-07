@@ -2,7 +2,7 @@
 
 **Proposed · December 6, 2026.** During interactive work, Software OS should recommend a different model and reasoning effort when switching would materially improve quality or reduce usage. For unattended AFK work, the owner should be able to see and approve the exact pair before launch. Teams can optionally commit a project default to make that choice once.
 
-Today, work performed directly in an interactive session uses its active settings. An AFK ticket starts a fresh Codex process with `--ignore-user-config` and leaves both model and effort unspecified. Independent review uses the same command builder. The existing run definition and approval digest give both roles a place to share an explicit choice. [Worker launcher](../skills/software-os/scripts/afk_worker.py) · [Independent review](../skills/software-os/scripts/afk_handback.py) · [AFK approval and recovery](../skills/software-os/references/afk.md)
+Before this plan, interactive work used the session's active settings and AFK left both fields unspecified in fresh Codex processes launched with `--ignore-user-config`. The run definition now records one explicit choice for ticket workers and independent review. [Worker launcher](../skills/software-os/scripts/afk_worker.py) · [Independent review](../skills/software-os/scripts/afk_handback.py) · [AFK approval and recovery](../skills/software-os/references/afk.md)
 
 ## First milestone — establish what the CLI can prove
 
@@ -41,6 +41,8 @@ Before editing the coordinator, trace one prepared definition through approval, 
 
 **Milestone exit.** Record the observation method and fallback for interactive work, the earliest trustworthy AFK validation point, the evidence available from dispatch, and the schema and config-format decisions. Proceed with the smallest viable slice on each path. An inconclusive result should narrow the affected feature before further investment.
 
+The terminal UI probe established that a fresh invocation marker can tie a selected model and effort to the invoking turn in Codex CLI `0.174.0`. The AFK probes established dispatch as the trusted availability check, with requested settings recorded separately from unknown or independently reported effective settings. Schema 3 retains the execution manifest and adds the approved pair and its source. Project defaults use JSON on Python 3.9. [Interactive observation](model-and-effort-interactive-probe.md) · [AFK availability and enforcement](model-and-effort-afk-probe.md) · [Approval and recovery compatibility](model-and-effort-compatibility-probe.md)
+
 ## Interactive recommendations
 
 Assess the request once its scope is clear and before substantial work begins. Consider what remains unknown, the consequences of a wrong decision, and how directly the result can be verified. A reproducible parser defect and an intermittent data-loss incident both enter as bug fixes. They warrant different recommendations.
@@ -54,7 +56,7 @@ These starting points apply to the models available in December 2026. OpenAI giv
 | A system design has known requirements and several credible approaches to compare | GPT-6.2 Astra / medium |
 | An open-ended design or difficult diagnosis has competing explanations, uncertain assumptions, and costly failure modes | GPT-6.2 Astra / xhigh |
 
-Read the effective model and effort when the client exposes them. Use the observation method established for the tested CLI version. The Codex model catalog establishes which pairs an account can select. Configuration files describe defaults that a session can override. When the active settings are unknown, offer task-specific advice where useful and describe only what Software OS can verify. [Codex App Server model catalog](https://learn.chatgpt.com/docs/app-server#models) · [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence)
+Read the effective model and effort when the client exposes them. Use the observation method established for the tested CLI version. The Codex model catalog describes picker options, and configuration files describe defaults that a session can override. When the active settings are unknown, offer task-specific advice where useful and describe only what Software OS can verify. [Codex App Server model catalog](https://learn.chatgpt.com/docs/app-server#models) · [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence)
 
 Proceed quietly when the current choice fits. For a material mismatch, give the user one concise recommendation, the reason, and a chance to switch or continue. Honor an explicit choice for the task. Reassess if new evidence materially changes the work, such as a local defect turning out to involve a cross-service race.
 
@@ -64,12 +66,15 @@ Proceed quietly when the current choice fits. For a material mismatch, give the 
 
 ## AFK configuration and approval
 
-Use one pair per run for ticket workers and independent review. An optional file in the target checkout, proposed as `.software-os/config.toml`, supplies a project-wide AFK default. A developer can keep the file locally or commit it for teammates. This follows the project-default and per-run override patterns in Codex and Claude Code. [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) · [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
+Use one pair per run for ticket workers and independent review. An optional `.software-os/config.json` file at the target checkout root supplies a project-wide AFK default. A developer can keep the file locally or commit it for teammates. This follows the project-default and per-run override patterns in Codex and Claude Code. [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) · [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
 
-```toml
-[afk]
-model = "gpt-6.2-sol"
-reasoning_effort = "medium"
+```json
+{
+  "afk": {
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium"
+  }
+}
 ```
 
 | Input during preparation | Behavior |
