@@ -61,6 +61,7 @@ Once the scope is clear, apply the [model and reasoning effort guidance](referen
 | Plan a wide mechanical migration across callers | [Wide migration](references/interactive.md#wide-migration) |
 | Survey the architecture for design opportunities | [Architecture assessment](references/interactive.md#architecture-assessment) |
 | Review a proposed change | [Code review](references/interactive.md#code-review) |
+| Hand off work to a fresh session | [Verification and handback](references/interactive.md#verification-and-handback) |
 | Resume a routine change from its handoff | [Resume](references/interactive.md#resume) |
 | Resolve material ambiguity in a scoped change | [Discovery](references/discovery.md) |
 
