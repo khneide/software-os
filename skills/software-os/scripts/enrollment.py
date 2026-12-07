@@ -25,8 +25,8 @@ class Conflict(Exception):
     """The requested change needs the owner's attention."""
 
 
-def read_template():
-    text = TEMPLATE.read_bytes().replace(b"\r\n", b"\n")
+def read_template(path=TEMPLATE):
+    text = path.read_bytes().replace(b"\r\n", b"\n")
     header, _, body = text.partition(b"\n")
     revision = re.fullmatch(rb"<!-- revision ([1-9][0-9]*) -->", header)
     if not revision or not body.strip() or not body.endswith(b"\n") or MARKER.search(body):
@@ -66,8 +66,8 @@ def section(data):
     raise Conflict("Malformed or duplicate Software OS markers. Review AGENTS.md with the owner.")
 
 
-def plan(action, original):
-    revision, template = read_template()
+def plan(action, original, *, template=None):
+    revision, template = read_template() if template is None else template
     data = original or b""
     bom = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
     data = data[len(bom):]
@@ -112,7 +112,7 @@ def file_state(path):
     return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mode
 
 
-def update(path, action):
+def update(path, action, *, template=None):
     # Serialize cooperating callers without leaving state in the repository.
     lock = path.with_name(".software-os-enrollment.lock")
     try:
@@ -123,7 +123,7 @@ def update(path, action):
         handle.close()
         state = file_state(path)
         original = None if state is None else path.read_bytes()
-        updated, status = plan(action, original)
+        updated, status = plan(action, original, template=template)
         if action != "remove":
             override = path.with_name("AGENTS.override.md")
             if override.is_file() and override.read_bytes().strip():

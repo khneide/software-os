@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 from typing import Optional
-from uuid import uuid4
 
 
 LOCK_PATH = Path("vendor/mattpocock-skills.lock.json")
@@ -24,10 +23,15 @@ SOURCE = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE / SKILL_PATH / "scripts"))
+import enrollment  # noqa: E402
 from installation import (  # noqa: E402
     CURRENT_NAME, LEGACY_RESOLUTION, RELEASES_NAME, RECORD_NAME, InstallationError,
     effective_installation, git_environment, installation_version, json_digest, legacy_installation,
     managed_root, project_root, read_generation, read_installation, relative_path, source_revision, valid_lock,
+)
+from install_codex_lifecycle import (  # noqa: E402
+    activate_installation, file_identity, installation_transaction, lock_scopes, record_text,
+    recover_transactions, remove_installation,
 )
 
 
@@ -140,10 +144,6 @@ def load_bundle(source, skill_root):
     return bundle, license_path, manifest
 
 
-def file_identity(path):
-    return {"sha256": digest(path), "executable": bool(path.stat().st_mode & 0o111)}
-
-
 def bundle_inventory(root, bundle, license_path, license_target):
     files = {license_target.relative_to(root).as_posix(): file_identity(license_path)}
     for name, (source, target, _) in bundle.items():
@@ -235,7 +235,7 @@ def stage_installation(source, staging, scope, *, editable=False):
     record["content_sha256"] = json_digest({
         "lock": record["lock"], "files": files,
     })
-    (release / RECORD_NAME).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (release / RECORD_NAME).write_text(record_text(record), encoding="utf-8")
     return read_generation(release, scope)
 
 
@@ -248,44 +248,55 @@ def ensure_launcher(root):
     ensure_directory(target.parent)
     destination = launcher_link(root)
     if target.is_symlink() and Path(os.readlink(target)) == destination:
-        return
+        return False
     if target.exists() or target.is_symlink():
         raise InstallError(f"Managed launcher path is occupied at {target}")
     target.symlink_to(destination, target_is_directory=True)
+    return True
 
 
-def install_bundle(source, directory, scope, *, editable=False):
-    if editable and scope != "project":
-        raise InstallError("Editable installations require project scope")
-    root = managed_root(scope, directory)
-    if root is None:
-        raise InstallError("Run the installer from inside the target Git worktree")
+def install_bundle(source, root, scope, *, editable=False, upgrade=False):
+    current = read_installation(root, scope, check_bundle=not upgrade)
+    if upgrade and current is None:
+        raise InstallError(f"The {scope} installation is absent. Run install --{scope} first.")
+    if upgrade and current.record["mode"] == "editable":
+        return current, current
     ensure_directory(root)
-    releases = root / RELEASES_NAME
-    ensure_directory(releases)
-    current = read_installation(root, scope)
-    with tempfile.TemporaryDirectory(prefix=".install-", dir=root) as temporary:
-        candidate = stage_installation(source, Path(temporary), scope, editable=editable)
+    ensure_directory(root / RELEASES_NAME)
+    with installation_transaction(root, scope) as transaction:
+        candidate = stage_installation(source, transaction, scope, editable=editable)
         expected = candidate.record
         if current is not None:
             follows_source = editable and current.record.get("source") == expected["source"]
-            if current.record != expected and not follows_source:
+            same_bundle = current.record == expected or (
+                follows_source and current.record["lock"] == expected["lock"]
+                and current.record["owned_files"] == expected["owned_files"]
+            )
+            if not upgrade and current.record["mode"] != expected["mode"]:
+                raise InstallError(f"Uninstall the {scope} installation before changing its mode.")
+            if not upgrade and current.record != expected and not follows_source:
+                if editable:
+                    raise InstallError("Uninstall the editable installation before choosing another checkout.")
                 raise InstallError(f"A different Software OS version is installed at {root}. Use upgrade.")
-            if installed_file_inventory(current) != current.record["owned_files"]:
-                raise InstallError(f"Installed Software OS files differ at {current.root}")
-            if current.record == expected or (follows_source and current.record["lock"] == expected["lock"]
-                                              and current.record["owned_files"] == expected["owned_files"]):
-                ensure_launcher(root)
-                return current, False
+            if not upgrade or same_bundle:
+                try:
+                    verified = installed_file_inventory(current) == current.record["owned_files"]
+                except InstallError:
+                    if not upgrade:
+                        raise
+                    verified = False
+                if not upgrade and not verified:
+                    raise InstallError(f"Installed Software OS files differ at {current.root}")
+                if same_bundle and verified:
+                    ensure_launcher(root)
+                    return current, current
 
-        ensure_launcher(root)
-        release = releases / uuid4().hex
-        candidate.root.rename(release)
-        # The staged pointer moves atomically over any previous editable generation.
-        pointer = Path(temporary) / CURRENT_NAME
-        pointer.symlink_to(release.relative_to(root), target_is_directory=True)
-        pointer.replace(root / CURRENT_NAME)
-        return read_generation(release, scope), True
+        launcher_created = ensure_launcher(root)
+        try:
+            return current, activate_installation(root, transaction, candidate)
+        finally:
+            if launcher_created and current is None and not (root / CURRENT_NAME).is_symlink():
+                launcher_directory(root).unlink()
 
 
 @dataclass(frozen=True)
@@ -524,8 +535,10 @@ def parse_args(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     install_command = commands.add_parser("install", help="install Software OS from this checkout")
     status_command = commands.add_parser("status", help="show the effective installation and global fallback")
-    for command in (install_command, status_command):
-        scopes = command.add_mutually_exclusive_group(required=command is install_command)
+    upgrade_command = commands.add_parser("upgrade", help="upgrade the selected managed installation")
+    uninstall_command = commands.add_parser("uninstall", help="remove the selected managed installation")
+    for command in (install_command, status_command, upgrade_command, uninstall_command):
+        scopes = command.add_mutually_exclusive_group(required=command is not status_command)
         scopes.add_argument("--global", dest="scope", action="store_const", const="global",
                             help="select the user-wide installation")
         scopes.add_argument("--project", dest="scope", action="store_const", const="project",
@@ -536,10 +549,17 @@ def parse_args(argv):
                            help="accept any legacy migration shown for this install")
     migration.add_argument("--no-migrate", dest="migrate", action="store_false",
                            help="decline legacy migration and leave affected installs in place")
+    enrollment_choice = uninstall_command.add_mutually_exclusive_group()
+    enrollment_choice.add_argument("--remove-enrollment", action="store_true", default=None,
+                                   help="remove managed AGENTS.md instructions when no fallback is available")
+    enrollment_choice.add_argument("--keep-enrollment", dest="remove_enrollment", action="store_false",
+                                   help="keep managed AGENTS.md instructions")
     status_command.add_argument("--json", action="store_true", help="emit machine-readable status")
     args = parser.parse_args(argv)
     if args.command == "install" and args.editable and args.scope == "global":
         install_command.error("--editable requires --project")
+    if args.command == "uninstall" and args.scope == "global" and args.remove_enrollment is not None:
+        uninstall_command.error("Enrollment options require --project")
     return args
 
 
@@ -606,20 +626,112 @@ def status(directory, scope, json_output):
                 print(f"  {path}")
 
 
+def installed_enrollment_template(root, scope):
+    try:
+        installation = read_installation(root, scope, check_bundle=False)
+        if installation is None:
+            return None
+        path = installation.skill_dir / "assets/enrollment.md"
+        record = installation.record
+        if record["mode"] == "editable":
+            expected = Path(record["source"]) / SKILL_PATH / "assets/enrollment.md"
+            if path.resolve() != expected:
+                return None
+        else:
+            owned = record["owned_files"].get(path.relative_to(installation.root).as_posix())
+            if owned is None or path.resolve() != path or file_identity(path) != owned:
+                return None
+        return enrollment.read_template(path)
+    except (InstallationError, enrollment.Conflict, OSError, RuntimeError):
+        return None
+
+
+def cleanup_enrollment(path, requested, template):
+    if requested is False:
+        return
+    try:
+        if enrollment.file_state(path) is None:
+            return
+        original = path.read_bytes()
+        try:
+            updated, _ = enrollment.plan("remove", original, template=template)
+        except enrollment.Conflict:
+            if template is None:
+                raise
+            template = None
+            updated, _ = enrollment.plan("remove", original)
+        if updated == original:
+            return
+        if requested is None:
+            try:
+                reply = input(f"Remove the managed Software OS section from {path}? [y/N] ")
+            except EOFError:
+                reply = ""
+                print()
+            if reply.strip().casefold() not in {"y", "yes"}:
+                print("Kept enrollment. Run uninstall --project --remove-enrollment to remove it.")
+                return
+        print(f"{path}: {enrollment.update(path, 'remove', template=template)}")
+    except (enrollment.Conflict, OSError) as error:
+        print(f"Kept enrollment at {path}. {error}", file=sys.stderr)
+
+
+def mutate_installation(args, directory, root):
+    scope = args.scope
+    migration = None
+    if args.command == "install":
+        migration = plan_legacy_migration(SOURCE, directory, scope, editable=args.editable)
+        if not confirm_legacy_migration(migration, args.migrate):
+            return
+
+    for path in recover_transactions(root, scope):
+        print(f"Preserved files at {path}.")
+
+    if args.command == "uninstall":
+        template = None
+        if scope == "project" and args.remove_enrollment is not False:
+            template = installed_enrollment_template(root, scope)
+        removed, preserved = remove_installation(root, scope, launcher_directory(root), launcher_link(root))
+        print(f"Removed the {scope} installation." if removed else f"{scope.capitalize()} installation is already absent.")
+        for path in preserved:
+            print(f"Preserved files at {path}.")
+        effective = effective_installation(directory)
+        print_installation("Effective installation", describe_installation(effective))
+        if scope == "project" and effective is None:
+            cleanup_enrollment(root.parents[1] / "AGENTS.md", args.remove_enrollment, template)
+        return
+
+    if args.command == "upgrade":
+        previous, current = install_bundle(SOURCE, root, scope, upgrade=True)
+        if current.record["mode"] == "editable":
+            print("The linked checkout controls this editable installation.")
+        if previous is not current:
+            print_installation("Previous installation", describe_installation(previous))
+        label = "Existing installation" if previous is current else "New installation"
+        print_installation(label, describe_installation(current))
+        return
+
+    previous, current = install_bundle(SOURCE, root, scope, editable=args.editable)
+    archive_legacy_migration(migration)
+    label = "Existing installation" if previous is current else "New installation"
+    print_installation(label, describe_installation(current))
+
+
 def main():
     args = parse_args(sys.argv[1:])
     directory = Path.cwd().resolve()
     try:
         if args.command == "status":
             status(directory, args.scope, args.json)
-        else:
-            migration = plan_legacy_migration(SOURCE, directory, args.scope, editable=args.editable)
-            if not confirm_legacy_migration(migration, args.migrate):
-                return
-            installation, created = install_bundle(SOURCE, directory, args.scope, editable=args.editable)
-            archive_legacy_migration(migration)
-            label = "New installation" if created else "Existing installation"
-            print_installation(label, describe_installation(installation))
+            return
+        root = managed_root(args.scope, directory)
+        if root is None:
+            raise InstallError("Run the installer from inside the target Git worktree")
+        roots = [root]
+        if args.command == "install" and args.editable:
+            roots.append(managed_root("global", directory))
+        with lock_scopes(*roots):
+            mutate_installation(args, directory, root)
     except (InstallError, InstallationError, OSError, RuntimeError) as error:
         sys.exit(str(error))
 

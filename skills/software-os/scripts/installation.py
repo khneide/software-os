@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+import errno
 from hashlib import sha256
 import json
 import os
@@ -181,11 +182,14 @@ def read_installation(root, scope, *, check_bundle=True):
     if root is None:
         return None
     pointer = root / CURRENT_NAME
-    if not pointer.is_symlink():
-        if pointer.exists():
-            raise InstallationError(f"Invalid installation pointer at {pointer}.")
+    try:
+        target = Path(os.readlink(pointer))
+    except (FileNotFoundError, NotADirectoryError):
         return None
-    target = Path(os.readlink(pointer))
+    except OSError as error:
+        if error.errno == errno.EINVAL:
+            raise InstallationError(f"Invalid installation pointer at {pointer}.") from error
+        raise
     generation = root / target
     if target.parent != Path(RELEASES_NAME) or generation.resolve() != generation:
         raise InstallationError(f"Invalid installation pointer at {pointer}.")

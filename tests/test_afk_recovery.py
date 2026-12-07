@@ -12,7 +12,6 @@ import unittest
 
 import test_afk_coordinator as integration_tests
 from afk_worker import create_worktree, local_git, run_process
-from installation import RECORD_NAME
 from installation_fixtures import project_installation
 
 
@@ -318,10 +317,10 @@ class RecoveryTests(unittest.TestCase):
         source = integration_tests.SCRIPTS.parents[2]
         home = self.root / "home"
         home.mkdir()
+        env = {**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")}
         subprocess.run(
             [sys.executable, source / "scripts/install_codex.py"], cwd=self.checkout,
-            env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
-            check=True, capture_output=True,
+            env=env, check=True, capture_output=True,
         )
         installation = project_installation(self.checkout)
         scripts = installation.skill_dir / "scripts"
@@ -379,12 +378,11 @@ CodexReviewer = FixtureReviewer
         self.assertEqual(interrupted["definition"], a["definition"])
         self.assertEqual(interrupted["tickets"]["a"]["attempts"][0]["phase"], "pending_integration")
 
-        # Replace the installed A directory and remove its live contents.
-        prior = self.root / "prior-install"
-        scripts.parent.rename(prior)
-        shutil.copytree(prior, scripts.parent, ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.rmtree(prior)
-        worker.write_text(worker_source + """
+        release_b = self.root / "release-b"
+        for name in ("scripts", "skills", "vendor"):
+            shutil.copytree(source / name, release_b / name, ignore=shutil.ignore_patterns("__pycache__"))
+        worker_b = release_b / "skills/software-os/scripts/afk_worker.py"
+        worker_b.write_text(worker_source + """
 
 class ReleaseB:
     def probe(self, worktree, scratch, artifacts, deadline):
@@ -393,18 +391,24 @@ class ReleaseB:
 
 CodexAdapter = ReleaseB
 """)
-        tdd = installation.upstream_paths["tdd"]
+        lock_path = release_b / "vendor/mattpocock-skills.lock.json"
+        lock = json.loads(lock_path.read_text())
+        tdd = release_b / "vendor/mattpocock-skills" / lock["skills"]["tdd"]["path"]
         notes = tdd / "tests.md"
         notes.write_text(notes.read_text() + "\nRelease B fixture guidance.\n")
-        resolution = installation.root / RECORD_NAME
-        record = json.loads(resolution.read_text())
         checksums = {path.relative_to(tdd).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                      for path in tdd.rglob("*") if path.is_file()}
-        record["lock"]["skills"]["tdd"]["sha256"] = hashlib.sha256(
+        lock["skills"]["tdd"]["sha256"] = hashlib.sha256(
             json.dumps(checksums, sort_keys=True).encode()
         ).hexdigest()
-        record["lock"]["revision"] = "b" * 40
-        resolution.write_text(json.dumps(record))
+        lock["revision"] = "b" * 40
+        lock_path.write_text(json.dumps(lock))
+        upgraded = subprocess.run(
+            [sys.executable, release_b / "scripts/install_codex.py", "upgrade", "--project"],
+            cwd=self.checkout, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
+        shutil.rmtree(installation.root)
 
         new_plan = json.loads(self.plan_file.read_text())
         new_plan.update(run_dir=str(self.root / "new-run"), integration_ref="refs/heads/new/integration",
@@ -481,6 +485,14 @@ CodexAdapter = ReleaseB
         self.assertEqual(json.loads(repeated.stdout), handback)
         self.assertEqual(self.read_state(), done)
         self.assertEqual(self.moves(), refs)
+        removed = subprocess.run(
+            [sys.executable, release_b / "scripts/install_codex.py", "uninstall", "--project"],
+            cwd=self.checkout, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse(current.exists())
+        self.assertEqual(entry.read_bytes(), entry_bytes)
+        self.assertEqual(self.read_state(), done)
 
     def test_concurrent_resume_cannot_acquire_run_lock(self):
         self.invoke("after-integration", -signal.SIGKILL)
