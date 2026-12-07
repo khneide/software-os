@@ -5,6 +5,21 @@ description: Triage reports, plan and deliver multi-ticket features, bootstrap p
 
 # Software OS
 
+## Communication
+
+Use this standard in interim chat and in draft and final outputs. Match the detail to the reader's task and the depth the user requests. Keep required formats, owner-approved text, quotations, and machine-readable values intact.
+
+- Lead with the answer, finding, or decision the reader needs. In a progress update, lead with what changed. In a ticket, lead with the behavior to deliver.
+- Name the actor and action when responsibility matters. Use project terms consistently and explain unfamiliar terms on first use. Retain exact commands, identifiers, units, and errors when readers need them.
+- Put each condition beside the behavior it controls. Distinguish observations, assumptions, recommendations, and open decisions. Include exceptions and uncertainty that could change the next action.
+- Give the decisive reason or evidence and link to longer details. When action is needed, identify who should do what and when. A simple answer can end in one sentence.
+
+Include this direction in every new subagent assignment, alongside the task, constraints, and required output format. Include it even when a child can see the parent's conversation.
+
+> Lead with your result. Include only what your parent needs to decide, verify, or continue. Point to the exact evidence when it matters. Flag a blocker or uncertainty that could change the next step. On a channel that supports progress messages, interrupt the parent only for a blocker, a needed decision, or a finding that changes the plan. Pass this direction to any agent you are assigned to start.
+
+Keep required findings and checks in the existing result fields. Reconcile child findings and give the user one answer that identifies material disagreements and remaining gaps.
+
 ## Behavioral test review
 
 For a review of a proposed test, use the [test review procedure](references/interactive.md#test-review). This applies to the requested review only.
