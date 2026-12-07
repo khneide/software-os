@@ -8,6 +8,8 @@ Use a disposable user profile and two Git worktrees. Give global A and project B
 
 **Decision.** If both entries can be selected, prototype a small common entry that resolves the current worktree's managed installation first and the global installation second. Verify that selecting either exposed entry reaches the same effective bundle, including when only the project or only the global installation exists. Choose the simplest layout that passes. Record the result before committing the installer to that layout. If neither approach works with ordinary invocation, report the observed host limitation before changing the user experience.
 
+**Result.** Codex CLI 0.174.0 exposed both same-name entries, and plain invocation did not reliably select the project copy. Both managed launchers resolved the same project bundle. A single installed scope and global invocation outside Git also worked. Use the shared launcher and keep its bundles outside Codex skill discovery. [Live precedence pilot](fixtures/sop-release/installation-precedence.md)
+
 ## 2. Implement scoped install and status
 
 Extend [the existing installer](../scripts/install_codex.py). Proposed command surface: `install --global`, `install --project`, `install --project --editable`, `status`, `upgrade` and `uninstall`. Use explicit scope for mutations. Unqualified status reports the effective installation from the current directory and any global fallback. Keep the existing script path and accept the current no-argument install and `--link` invocation as compatibility aliases for project installs.
