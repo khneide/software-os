@@ -141,15 +141,8 @@ class UpstreamUpdateTests(unittest.TestCase):
                 (self.checkout / ".agents").rename(self.root / archived)
             isolated = self.root / "discovery"
             isolated.mkdir(exist_ok=True)
-            runner = (
-                "import runpy, sys; from pathlib import Path; "
-                "discovery_root = Path(sys.argv.pop(1)); "
-                "Path.home = classmethod(lambda cls: discovery_root); "
-                "runpy.run_path(sys.argv.pop(1), run_name='__main__')"
-            )
-            env = dict(os.environ)
-            env.pop("CODEX_HOME", None)
-            subprocess.run([sys.executable, "-B", "-c", runner, isolated, source / "scripts/install_codex.py"],
+            env = dict(os.environ, HOME=str(isolated), CODEX_HOME=str(isolated / ".codex"))
+            subprocess.run([sys.executable, "-B", source / "scripts/install_codex.py"],
                            cwd=self.checkout, env=env, check=True, capture_output=True)
             self.assertEqual(path.read_bytes(), config)
             # Historical source checkouts use the installer that shipped with them.

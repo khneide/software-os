@@ -2,6 +2,31 @@
 
 The Stage 6 candidate is Software OS `f630a0542319ce47e28f36ce0e276e8250b928cb` with Matt Pocock's skills at `f72828b1963140a33111a18bb3c4c64ebac305bc`. The pilots used fresh copied installations in disposable Git checkouts on macOS with Codex CLI `0.174.0`. The installed Software OS tree digest was `5f1ea63fec3269e7a2073e9e4844a10cd2315769d3d901e6bd9a6ccb1bd98f0a`. [Implementation plan](sop-integration-plan.md#stage-6-verify-the-installed-release) · [Upstream lock](../vendor/mattpocock-skills.lock.json)
 
+## Scoped installation lifecycle
+
+Run the repository suite and live evaluator from the Software OS checkout. Give the live evaluator a new receipt path. It tests the committed revision at `--source`, which defaults to this checkout. To replay the recorded revision, check it out in a separate clone and pass that clone as `--source`. The evaluator uses the file-backed Codex sign-in in the active profile. Supply `--auth-file` when that sign-in is in a different location. It removes its temporary profiles after each run and writes a receipt with the commands, versions, native thread and tool item IDs, paths, and observed markers. [Lifecycle evaluator](../scripts/evaluate_installation.py)
+
+```sh
+python3 -B -m unittest discover -s tests
+receipt_dir="$(mktemp -d)"
+python3 -B scripts/evaluate_sop.py installation "$receipt_dir/installation-lifecycle.json"
+```
+
+The evaluator creates three commits from the candidate, with distinct markers in each Software OS entry and its vendored `tdd` skill. It recomputes the TDD digest for each fixture while keeping the candidate's upstream revision and license. Public installation commands run with isolated `HOME` and `CODEX_HOME` directories. Each observation invokes plain `$software-os` in a fresh ephemeral session with read-only tools, then checks the resolver's version fields against `status --json`. The entry and pinned TDD markers must come from tool output that opened the selected files. The first repository's turns start two directories below its root.
+
+| Scenario | First repository | Other repository |
+| --- | --- | --- |
+| Install global A and project B, upgrade global to C, remove project B | A → B → B → C | A → A → C → C |
+| Repeat the installs and global upgrade, remove global C, then remove project B | A → B → B → B → unavailable | A → A → C → unavailable → unavailable |
+| Install global A and project B, upgrade the project to C | A → B → C | A → A → A |
+| Install global B and editable B, edit the source, upgrade the editable project, then detach it | B → B → edited B → edited B → B | B throughout |
+
+The editable probe read the modified entry and reference and ran the modified script without reinstalling. Status kept the original Git revision and reported a new content SHA-256 immediately after the edits. After committing the source changes, the editable upgrade reported the new Git revision at the same installed generation and content SHA-256. Detachment preserved the source checkout. In a separate turn before project creation, the global A entry opened the pinned `grill-me` skill, returned a discovery question, and left the target directory empty.
+
+The acceptance run used candidate `67c2e907ccafafdbff2a31a4a548833b534b6d33`, upstream `f72828b1963140a33111a18bb3c4c64ebac305bc`, and Codex CLI `0.174.0` with `gpt-6.2-sol` on macOS arm64. An initial trial returned the expected TDD marker in one turn without an identifiable file path in the tool command. The final prompt requested literal paths, and all 35 fresh sessions passed on their first observation in that run. [Lifecycle commands and native observations](fixtures/sop-release/installation-lifecycle.json)
+
+The repository suite reported `Ran 203 tests in 327.505s` and `OK` with Python `3.9.6`. The offline release graph passed, and `check --mutate-blocker` rejected the fixture after its dependency edge was removed. The graph and historical rollback harnesses invoke the installer directly under isolated user profiles, so its sibling lifecycle module loads through the regular script entry point. [Rollback fixture](../tests/test_upstream_update.py)
+
 ## Release matrix
 
 | Case | Observed result | Evidence and commands |

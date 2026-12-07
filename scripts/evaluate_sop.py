@@ -14,6 +14,7 @@ import time
 
 from install_codex import load_bundle, tree_digest
 from installation import InstallationError, MANAGED_PATH, effective_installation, legacy_installation
+from evaluate_installation import SCENARIOS, InstallationEvaluationError, evaluate_installation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,18 +83,11 @@ def init_project(project):
 def install(source, project):
     # Supply an empty discovery home to the installer only. The Codex client uses
     # normal operator credentials and the recorded project skill paths.
-    installer = (
-        "import runpy, sys; from pathlib import Path; "
-        "discovery_root = Path(sys.argv.pop(1)); "
-        "Path.home = classmethod(lambda cls: discovery_root); "
-        "runpy.run_path(sys.argv.pop(1), run_name='__main__')"
-    )
     directory = project.parent / "installer-discovery"
     directory.mkdir(exist_ok=True)
-    environment = dict(os.environ)
-    environment.pop("CODEX_HOME", None)
-    return run(project, sys.executable, "-c", installer, str(directory),
-               str(source / "scripts" / "install_codex.py"), env=environment).stdout
+    environment = dict(os.environ, HOME=str(directory), CODEX_HOME=str(directory / ".codex"))
+    return run(project, sys.executable, "-B", str(source / "scripts" / "install_codex.py"),
+               env=environment).stdout
 
 
 def installed_release(project):
@@ -437,6 +431,14 @@ def main():
     verify = commands.add_parser("verify", help="independently check delivered behavior and closure")
     verify.add_argument("directory", type=Path)
     verify.add_argument("--revision", help="full delivered Git SHA, required for supervised delivery")
+    installation = commands.add_parser("installation", help="verify the scoped lifecycle in fresh Codex sessions")
+    installation.add_argument("receipt", type=Path, help="new file for the credential-free JSON receipt")
+    installation.add_argument("--source", type=Path, default=ROOT, help="candidate Git checkout at the tested revision")
+    installation.add_argument("--auth-file", type=Path,
+                              default=Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "auth.json",
+                              help="file-backed Codex sign-in for the disposable profiles")
+    installation.add_argument("--model", default=os.environ.get("SOFTWARE_OS_EVALUATION_MODEL", "gpt-6.2-sol"))
+    installation.add_argument("--scenario", choices=SCENARIOS, action="append", help="run only this scenario")
     args = parser.parse_args()
     try:
         if args.command == "prepare":
@@ -461,6 +463,9 @@ def main():
             else:
                 require(args.revision, "supply --revision for supervised delivery")
                 verify_delivery(directory, args.revision)
+        elif args.command == "installation":
+            evaluate_installation(args.source.resolve(), args.receipt.resolve(), args.auth_file.resolve(),
+                                  args.model, args.scenario)
         else:
             with tempfile.TemporaryDirectory(prefix="software-os-check-") as temporary:
                 project = prepare(args.source.resolve(), Path(temporary) / "case", "approved-backlog")
@@ -472,7 +477,7 @@ def main():
                     require(count == 1 and mutated != contents, "negative control had no effect")
                     target.write_text(mutated)
                 print(json.dumps(check_graph(project), sort_keys=True))
-    except (EvaluationError, OSError, subprocess.CalledProcessError) as error:
+    except (EvaluationError, InstallationEvaluationError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{getattr(error, 'stderr', None) or error}\n")
 
 
