@@ -1,6 +1,6 @@
 # Software OS
 
-Software OS is a portable skill for software development. It guides new-project discovery and bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. Prepare bounded unattended execution from a local Markdown backlog, one GitHub issue, or a GitHub spec with selected child tickets. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
+Software OS is a portable skill for software development. It guides idea exploration, new-project bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. Prepare bounded unattended execution from a local Markdown backlog, one GitHub issue, or a GitHub spec with selected child tickets. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
 Codex CLI `0.174.0` on macOS is the tested host. The release matrix exercises local Markdown for both delivery modes. Supervised delivery follows the project's configured tracker and authorized operations. Bounded AFK uses one local Git checkout, sequential ticket execution and explicit approval of the exact run definition. Live hosted-tracker and additional-host parity remain unverified. [Installed release evaluation](docs/sop-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
 
@@ -95,6 +95,8 @@ Edit the source checkout, run its tests, then try the changes in a fresh Codex s
 | Task | Example request |
 | --- | --- |
 | Explore a new idea | `$software-os Help me define the first useful version of a tool for tracking borrowed equipment.` |
+| Explore an open-ended change | `$software-os I'd like to revamp my personal site to help me land a great engineering job. My saved site and career profile are in this folder.` |
+| Resume from an agreed brief | `$software-os Pick up from our agreed brief in brief.md.` |
 | Start an agreed new project | `$software-os Bootstrap the equipment tracker from our agreed brief in ../equipment-tracker. Build the first slice and write the initial backlog.` |
 | Deliver a feature | `$software-os Deliver a way to count equipment loans, count those overdue on a date I choose, and find where the data is stored.` |
 | Deliver an approved backlog | `$software-os Deliver the approved backlog in .scratch/loan-count/spec.md.` |
@@ -106,6 +108,8 @@ Edit the source checkout, run its tests, then try the changes in a fresh Codex s
 
 For an idea without a repository, use a global installation from any directory or launch from a worktree with a project installation. Name the new project's intended directory when it is known. Once the new checkout exists, you can use a backlog reference to continue in a fresh session there. [New-project discovery](skills/software-os/references/discovery.md#new-project-discovery) · [Bootstrap](skills/software-os/references/bootstrap.md)
 
+For open-ended changes, describe what you hope to achieve and point to the context you have. Software OS uses that context to identify the next decision and investigate what would change it. You can ask to explore only or carry the agreed brief into planning, authorized delivery and review after release. [Idea exploration](skills/software-os/references/idea-exploration.md)
+
 ### Run unattended from GitHub
 
 Start with an open, ready-labeled issue, or ask Software OS to plan and publish a spec and tickets using `to-spec` and `to-tickets`. Software OS uses the local GitHub CLI to capture the selected issues, acceptance criteria, and native or text-backed dependencies. If GitHub needs setup, choose a browser CLI login or a fine-grained token entered privately. Software OS verifies the login and the repository access before continuing. You can remember separate connections for work and personal repositories or choose a connection for one request. [GitHub connections](skills/software-os/references/github.md) · [GitHub import](skills/software-os/references/afk.md#import-github-issues) · [GitHub publication](skills/software-os/references/discovery.md#publish-planning-artifacts-to-github)
@@ -113,6 +117,8 @@ Start with an open, ready-labeled issue, or ask Software OS to plan and publish 
 Review the target checkout, issue sources, checks, base and full definition. To start, reply `I approve <exact SHA-256>. Launch this run.` If interrupted, ask `$software-os Resume the same run with my approved digest <SHA-256>.` Keep the approved snapshots for local recovery. The handback links ticket outcomes to the original issues and reports the local integration commit and verification. [AFK approval and recovery](skills/software-os/references/afk.md#obtain-and-verify-approval)
 
 ## Project status
+
+The installed idea exploration evaluation covers a new idea, an open-ended change with different owner goals, a saved brief resumed in a fresh session, and an authorized local site preview. The replay used fictional hiring evidence and local verification. Live Ghost editing, AWS changes, and hiring outcomes remain unverified. [Idea exploration release evaluation](docs/idea-exploration-release-evaluation.md)
 
 The installed procedure release covers a feature from one request, supervised delivery from an existing backlog, and bounded AFK delivery from the same unchanged local spec and tickets. The release matrix includes installation, enrollment, bootstrap with exact-revision CI, and legacy AFK recovery. [Installed release evaluation](docs/sop-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 

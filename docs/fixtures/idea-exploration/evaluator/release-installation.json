@@ -1,0 +1,12 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "scenarios recorded": 1,
+    "project-first-removal / observation groups recorded": 4
+  },
+  "codex_cli": "codex-cli 0.174.0",
+  "python": "3.9.6",
+  "platform": "Darwin arm64",
+  "model": "gpt-6.2-sol"
+}
