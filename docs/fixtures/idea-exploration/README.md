@@ -7,7 +7,7 @@ Use a clean checkout of the Software OS revision under test, Python 3.9 or later
 ```sh
 replay_dir=$(mktemp -d)
 git clone --local . "$replay_dir/source"
-git -C "$replay_dir/source" switch --detach 360ae7b858b0bac2f1bbb9f841b3585775ee5fba04655b1f1d3fd26214c29175
+git -C "$replay_dir/source" switch --detach 4cf2c6814429e64e1b1e05c3c36737679fac29217b10ed5394fd6d993240d1d3
 runner=docs/fixtures/idea-exploration/replay.py
 
 python3 -B "$runner" "$replay_dir/interview" prepare --source "$replay_dir/source"

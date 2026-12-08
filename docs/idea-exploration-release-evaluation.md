@@ -48,7 +48,7 @@ Prepare a clean candidate and use the fixture runner for the native conversation
 ```sh
 work=$(mktemp -d)
 git clone --no-local . "$work/source"
-git -C "$work/source" switch --detach 2a959641bf500efe3a02b10fdca963c2827c6605f27ba463b2e373cc11589a06
+git -C "$work/source" switch --detach d8933a2aac6116a5e06d514cffa5911189b1ae5b9472e2921c8f9565b74436dc
 python3 -B scripts/evaluate_sop.py installation "$work/installation.json" \
   --source "$work/source" --scenario project-first-removal
 (cd "$work/source" && python3 -B -m unittest discover -s tests)
