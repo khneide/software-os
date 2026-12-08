@@ -14,7 +14,9 @@ Move to research when you can name an assumption whose answer could change the p
 
 ## Investigate the premise
 
-Turn the assumption into a question and identify what finding would change the recommendation. Start with relevant supplied sources. Use available research tools to find evidence close to the intended audience and the decision they make. Examine plausible alternatives and evidence that could weaken the premise. For an existing product, check how the intended audience encounters it before assigning it a new role.
+Turn the assumption into a question and identify what finding would change the recommendation. Start with relevant supplied sources. Use available research tools to find evidence close to the intended audience and the decision they make. Examine plausible alternatives and evidence that could weaken the premise.
+
+Check how the intended audience actually receives and uses the materials when that path affects the scope recommendation. A precedent or a request for a link shows a possible path. Look for evidence of what reaches the audience, through whom, and at what point in their decision. If the available evidence leaves a consequential gap, ask the owner a targeted question about what has happened in their case. Use the answer before recommending first-release scope. Proceed with a stated assumption when the owner chooses to do so, and record what observation would change the scope.
 
 Explain what each material source found, why it applies, and its limits. Link the evidence for the recommendation and disclose any missing evidence that affects it. When the case is weak, recommend a smaller change, a bounded experiment with a result that would change the decision, or stopping. Revisit an earlier decision when evidence undermines it. Bring the next consequential choice to the owner and advance when its prerequisites are settled.
 
