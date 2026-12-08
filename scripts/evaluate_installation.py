@@ -192,6 +192,7 @@ def verify_turn(result, workspace, cwd, status, entry_version, tdd_version, *, e
         targets = {
             "entry": (entry, "# Software OS"),
             "discovery": (entry.parent / "references/discovery.md", "## New-project discovery"),
+            "idea-exploration": (entry.parent / "references/idea-exploration.md", "# Idea exploration"),
             stage: (upstream, "name: grill-me"),
         }
         require("?" in final, f"{label}: discovery did not return a question")

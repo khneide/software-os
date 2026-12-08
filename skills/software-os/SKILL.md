@@ -1,6 +1,6 @@
 ---
 name: software-os
-description: Triage reports, plan and deliver multi-ticket features, bootstrap projects, and guide software changes. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
+description: Explore new ideas and open-ended product changes, triage reports, plan and deliver multi-ticket features, bootstrap projects, and guide software changes. Also review proposed tests, manage optional Codex repository enrollment, and run explicitly approved unattended implementation.
 ---
 
 # Software OS
@@ -42,9 +42,9 @@ For a new GitHub-backed AFK run, GitHub feature planning, or a request to inspec
 
 ## Interactive development
 
-Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The session's working directory may be a launch location for work elsewhere. Use the applicable workflow below. Honor an explicitly requested workflow within the authorized scope. For compound requests, identify the workflow for each outcome and do discovery first where it affects later work.
+Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The working directory may be a launch location for work elsewhere. Honor an explicitly requested workflow within the authorized scope. Start at the first material decision the owner has yet to settle. For compound requests, do discovery first where it affects later work.
 
-Once the scope is clear, apply the [model and reasoning effort guidance](references/interactive.md#model-and-reasoning-effort) before starting the selected workflow.
+When the owner wants an outcome and the audience, benefit, or role of the proposed change is still open, start with idea exploration even when the product already exists. Inspect the supplied context and use a concrete ambiguity to open the conversation. Route a bounded correction or work from an approved brief directly to its applicable workflow. Once the scope is clear, apply the [model and reasoning effort guidance](references/interactive.md#model-and-reasoning-effort) before starting the scoped workflow.
 
 | Request | Workflow |
 | --- | --- |
@@ -52,6 +52,7 @@ Once the scope is clear, apply the [model and reasoning effort guidance](referen
 | Plan a multi-ticket feature, write a spec, or break down an existing spec | [Feature planning](references/discovery.md#feature-planning) |
 | Deliver a multi-ticket feature, implement a whole spec or approved backlog, or implement one approved ticket | [Supervised delivery](references/delivery.md) |
 | Explore a new product idea or define a project before creating its repository | [New-project discovery and brief](references/discovery.md#new-project-discovery) |
+| Explore an open-ended change to an existing product | [Idea exploration](references/idea-exploration.md) |
 | Propose technical setup for a defined new project, or create its agreed repository and delivery baseline | [New-project bootstrap](references/bootstrap.md) |
 | Orient to an existing repository or establish a baseline | [Onboarding](references/interactive.md#onboarding) |
 | Make a confirmed, localized, low-risk edit that preserves software behavior and structure, such as a documentation correction | [Small change](references/interactive.md#small-change) |

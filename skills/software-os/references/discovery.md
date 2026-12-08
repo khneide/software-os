@@ -86,13 +86,6 @@ Use the same mapping for a nested skill call. Give any delegated worker the exac
 
 ## New-project discovery
 
-Run installed `grill-me` for a pre-repository idea. Establish who has the problem, how they handle it now, the outcome they need, and the assumption most worth validating. Use concrete examples to resolve ambiguities in the first useful slice. An exploratory request can end with a question or an agreed validation step. Leave the proposed target untouched during exploration.
-
-Once the owner confirms the scope, synthesize it into a short project brief. Use the project's authorized docs or local Markdown as appropriate. Before project creation, keep the brief in the conversation or in an authorized task location outside the uninitialized target. Reuse the same brief when the project has a home. Capture what the next stage needs.
-
-- Intended users, current problem, and desired outcome.
-- The first demonstrable slice and what falls outside its scope.
-- Observable acceptance examples, including relevant boundary cases.
-- Decisions already made, assumptions to validate, and material choices still open.
+For a pre-repository idea, read and follow the shared [idea exploration procedure](idea-exploration.md), including installed `grill-me` for the owner interview. Leave the proposed target untouched during exploration. Keep any brief in the conversation or at an authorized location outside that target and reuse it when the project has a home.
 
 Use the brief for [technical setup or authorized bootstrap](bootstrap.md). A request for options or a confirmed product scope leaves project creation pending. An existing repository follows its own guidance unless the request establishes a separate new project.
