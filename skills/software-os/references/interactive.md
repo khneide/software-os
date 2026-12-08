@@ -101,7 +101,7 @@ Give both reviewers the full reporting direction from the [communication standar
 
 When the reader will use a different checkout, make every project file reference relative to the receiving checkout root, including Markdown link targets and paths written in prose or code. State what the paths are relative to. Apply this rule in chat and in any handoff document. Record the exact project Git revision, identify uncommitted changes the reader needs, and say how to get any required artifacts stored outside the checkout.
 
-For changes from an exploration brief, use its accepted example for the [public behavior check and handback](idea-exploration.md#plan-deliver-and-review). Link the brief and carry the recorded maintenance responsibility, review trigger and outcome signal into the handoff.
+For changes from an exploration brief, use its accepted example for the public behavior check. Refresh the brief or its linked status and carry the maintenance responsibility, review trigger and outcome signal into the [handback](idea-exploration.md#plan-deliver-and-review).
 
 Follow the project's review and commit policy. Commit only when the requested workflow and project policy authorize it. Review or handoff alone supplies no authority to change code, commit, push or publish tracker updates.
 
