@@ -22,4 +22,24 @@ Explain what each material source found, why it applies, and its limits. Link th
 
 Use a concrete example of how an intended user would find and use the result. Settle what the user needs to understand or do, what the first release must provide, and what can wait. Capture an observable example with a starting point, action, and expected result to guide later verification.
 
-Keep one evolving brief in the conversation or at the project's agreed location. Start with the goal and current uncertainty. As decisions settle, add the intended audience, current problem, evidence and its limits, agreed scope and exclusions, acceptance examples, and any assumptions or decisions still open. Record the next decision or authorized action and the sources needed to take it. Advance within the requested scope, using the brief as input to the next [interactive workflow](../SKILL.md#interactive-development). For exploration only, end with the finding and the agreed next decision or validation step.
+Keep one evolving brief in the conversation or at the project's agreed location. Start with the goal and current uncertainty. As decisions settle, add the intended audience, current problem, evidence and its limits, agreed scope and exclusions, acceptance examples, and any assumptions or decisions still open. Record the next decision or authorized action and the sources needed to take it. For exploration only, end with the finding and the agreed next decision or validation step. Otherwise carry that brief forward.
+
+## Receive the brief
+
+Open the brief and the records needed for its next action. Carry forward the approved audience, experience, examples, exclusions, reasons, assumptions and constraints. Check the next open decision against current evidence and authorization. Pick up that decision in the same or a fresh session. Reopen a settled choice only when the owner changes it or new evidence materially affects it. When product scope is approved and a technical choice remains, start there without a new product interview.
+
+## Choose the implementation path
+
+Once the experience is defined, compare the viable ways to deliver it. Inspect the supplied implementation and authorized destinations. Use the accepted examples, owner constraints, operating effort and cost of change to recommend an option. Ask the owner to settle tradeoffs that materially change the agreed experience, ownership, cost or scope. Record the choice and rationale in the brief or link the project's existing decision record.
+
+- In an existing checkout, find the owning component, relevant project decisions, public entry point and checks. Enter the applicable [interactive change](../SKILL.md#interactive-development) or [feature planning](discovery.md#feature-planning) route at its first missing stage. For a live CMS backed by a checkout, check which changes this checkout controls and how they reach the live site.
+- For a live CMS without an identified checkout, establish where the content or behavior is edited and previewed. Use supplied snapshots for local evaluation where useful. Check who can edit, how the change reaches the public URL, and which preview or release operations the owner authorizes. Record the next step to locate the editing target if it is unknown. A saved copy can support a prototype. The live editor or publishing workflow controls the live result.
+- For a new project, use the [bootstrap procedure](bootstrap.md) to settle the first slice's technical setup, target and prerequisites. Carry through existing project records when they apply.
+
+## Plan, deliver and review
+
+Sequence the authorized slice from its agreed examples. Record the deliverables, dependencies, project checks, preview or release destination and any approval still needed. Use the existing brief, spec, backlog or project docs for the work. Return an actionable plan for a planning request. When delivery is requested and authorized, proceed through the applicable implementation and verification workflow. Approval of a brief establishes the experience and scope. Check current permissions for editing, tracker updates, production access and external publication before taking each applicable action.
+
+During release planning, record what will age, who will maintain it, what change or date should trigger a review, and an observable signal of whether the work is helping the owner reach the original outcome. Use the owner's existing commitments or propose a proportionate review they can carry out. Schedule recurring automation only at the owner's request.
+
+Exercise the agreed example from the intended user's entry point on the authorized destination. Record the starting point, action, and observed result alongside the applicable project checks. State which destination was checked and any release step still pending. At handback, link the brief and delivery evidence, confirm the upkeep and outcome review arrangements, and identify the next authorized action or unresolved decision.

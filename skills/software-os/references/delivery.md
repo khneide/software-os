@@ -2,6 +2,8 @@
 
 Use this procedure for supervised delivery of a multi-ticket feature, a whole spec or backlog, or one approved ticket. Read the authoritative tracker for any existing spec and tickets. If product decisions are open or the backlog is missing, enter [feature planning](discovery.md#feature-planning) at the first missing stage. A settled spec enters at ticketing. After the owner approves the breakdown and local publication or other tracker operations in scope, continue the same delivery request here. An existing approved backlog or a single approved ticket is ready for the implementation handoff. For explicitly requested unattended execution, use the [AFK procedure](afk.md).
 
+For a release that follows idea exploration, use the linked brief to carry its acceptance examples and constraints into the implementation and verification gates. Check the agreed visitor or user task from the authorized entry point and include the [upkeep and outcome review](idea-exploration.md#plan-deliver-and-review) in the release handoff.
+
 ## Handoffs
 
 | Stage | Authoritative inputs | Skill or operation | Output and location | Receiving check |

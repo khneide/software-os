@@ -17,6 +17,8 @@ For a conversational report without an issue, assess the supplied report first. 
 
 Choose the first missing stage needed for the requested outcome. Use an existing issue brief or set of settled decisions as input to specification. An authoritative spec enters at ticketing. An approved backlog enters after planning. Reopen its spec and tickets and check what scope and dependencies are already covered before proposing any changes. A new feature does not need a triage record unless it came through intake. Honor a request for a single stage and stop at its artifact. For an explicit draft, load the applicable stage for its analysis and format, and keep its output in the conversation or the named draft location. Skip publishing, status and configuration writes.
 
+When planning from an exploration brief, [pick up the first open decision](idea-exploration.md#receive-the-brief). Pass the settled experience, acceptance examples and constraints into the plan. Carry the agreed [release and review details](idea-exploration.md#plan-deliver-and-review) into the spec or tickets that need them.
+
 | Stage | Authoritative input | Skill and owner decision | Output and receiving check |
 | --- | --- | --- | --- |
 | Settle behavior | User goal, concrete examples, linked issue or brief, project glossary and ADRs | Use `grill-with-docs` when the repo is relevant and decisions are open, or `grill-me` before a repo exists. Resolve open product decisions with the owner. Keep any glossary or ADR edits within the agreed scope. | Pass the settled outcome, examples, exclusions and links to existing decisions to specification. Record any decision a fresh session needs at its agreed location. Confirm the next stage can identify what is settled and what remains open. |

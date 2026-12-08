@@ -1,6 +1,6 @@
 # New-project bootstrap
 
-Start from the agreed [project brief](discovery.md#new-project-discovery). Resolve missing product decisions there. Use the audience, first slice, acceptance examples and constraints to settle the public interface, stack, persistence and delivery choices that affect that slice. Check prerequisites and compare viable options where the choice matters. For a proposal or review, return the recommendation and open decisions while leaving the target untouched.
+Start from the agreed [project brief](discovery.md#new-project-discovery). [Receive its settled decisions](idea-exploration.md#receive-the-brief) and resolve any missing product decisions there. Use the audience, first slice, acceptance examples and constraints to settle the public interface, stack, persistence and delivery choices that affect that slice. Check prerequisites and compare viable options where the choice matters. For a proposal or review, return the recommendation and open decisions while leaving the target untouched.
 
 ## Handoffs
 
@@ -22,7 +22,7 @@ Start from the agreed [project brief](discovery.md#new-project-discovery). Resol
 
 Carry the agreed brief and decisions into shared planning without repeating discovery. Use an existing authoritative spec at ticketing. When starting from a conversational brief, use the published spec as its durable form and link the project decisions. Keep existing authoritative records linked and accessible from the new checkout. Reopen any existing backlog before publishing and reuse approved tickets whose scope and blockers already match.
 
-For scaffold-only requests, stop with the runnable baseline and the first slice recorded for follow-up. For implementation, verify just the agreed scope. A later ticket may be approved for handoff without authority to implement it now. Reconcile completed prerequisites in the tracker when authorized and use the remaining approved ticket or backlog as the handoff.
+For scaffold-only requests, stop with the runnable baseline and the first slice recorded for follow-up. For implementation, verify just the agreed scope and carry the [upkeep and outcome review](idea-exploration.md#plan-deliver-and-review) into release planning. A later ticket may be approved for handoff without authority to implement it now. Reconcile completed prerequisites in the tracker when authorized and use the remaining approved ticket or backlog as the handoff.
 
 ## Verify delivery and hand off
 

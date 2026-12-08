@@ -44,7 +44,7 @@ For a new GitHub-backed AFK run, GitHub feature planning, or a request to inspec
 
 Resolve the intended project, target location if relevant, desired outcome, and scope from the request and project guidance. The working directory may be a launch location for work elsewhere. Honor an explicitly requested workflow within the authorized scope. Start at the first material decision the owner has yet to settle. For compound requests, do discovery first where it affects later work.
 
-When the owner wants an outcome and the audience, benefit, or role of the proposed change is still open, start with idea exploration even when the product already exists. Inspect the supplied context and use a concrete ambiguity to open the conversation. Route a bounded correction or work from an approved brief directly to its applicable workflow. Once the scope is clear, apply the [model and reasoning effort guidance](references/interactive.md#model-and-reasoning-effort) before starting the scoped workflow.
+When the owner wants an outcome and the audience, benefit, or role of the proposed change is still open, start with idea exploration even when the product already exists. Inspect the supplied context and use a concrete ambiguity to open the conversation. Route a bounded correction directly to its applicable workflow. For a continuation from an evolving or approved product brief, [receive the brief](references/idea-exploration.md#receive-the-brief) and pick up its first open decision or authorized action. Once the scope is clear, apply the [model and reasoning effort guidance](references/interactive.md#model-and-reasoning-effort) before starting the scoped workflow.
 
 | Request | Workflow |
 | --- | --- |
