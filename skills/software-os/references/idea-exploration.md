@@ -4,9 +4,11 @@ Lead an open-ended idea from the owner's intended outcome to an informed decisio
 
 ## Understand intent
 
-Read the supplied materials before asking questions. Reflect one concrete observation about the current situation and explain how the unresolved point could change the project. In the opening reply, ask the smallest question or set of tightly related questions that can resolve that point. For a career site, a mismatch between the site and profile can make the kind of work the owner wants and where their search gets stuck worth asking about. Hold choices about copy, content, platform, and delivery until the intent and the site's role support them.
+Read the supplied materials before asking questions. If intent is open, use the opening reply to share a concrete observation, explain why it matters, and ask the smallest question or set of related questions that lets the owner clarify the goal. Past work and early signs of friction can inform the question. The owner identifies which outcome and difficulty matter to them. For a career site, a mismatch between the site and profile can make the kind of work the owner wants and where their search gets stuck worth asking about.
 
-For owner judgments, use pinned `grill-me` through [the installed upstream procedure](discovery.md#run-an-installed-upstream-stage), including its pinned `grilling` dependency. Give the interview the stated outcome, the evidence already read, and only the current consequential decision. End the round when that decision is sufficiently clear. When only the owner knows the answer, recommend how to frame the decision and ask about their actual experience or preference. Use available tools to resolve factual questions and explain material gaps.
+For owner judgments, use pinned `grill-me` through [the installed upstream procedure](discovery.md#run-an-installed-upstream-stage), including its pinned `grilling` dependency. Give the interview the stated outcome, the evidence already read, and only the current consequential decision. Use available tools to resolve factual questions and explain material gaps.
+
+When the first round is about intent, the interview's recommendation is what to clarify next. Ask about the owner's actual experience or preference and end the turn at the question. Hold proposals for specific deliverables, including copy or individual pieces of content, and for platform or delivery changes until evidence establishes the intended audience, the decision they face, and how the proposed solution could reach them.
 
 Move to research when you can name an assumption whose answer could change the project. If the supplied evidence and owner decisions already resolve intent, proceed without reopening it.
 
