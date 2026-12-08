@@ -1,0 +1,19 @@
+{
+  "format": "public-evaluation-summary",
+  "summary": "Outcomes retained from the evaluation. Session records and detailed output are in the development archive.",
+  "outcomes": {
+    "runs / interview / turns / 1 / exit_code": 0,
+    "runs / interview / turns / 1 / elapsed_seconds": 25.36,
+    "runs / interview / turns / 1 / source_read_events / 2 / command_exit": 1,
+    "runs / interview / turns / 2 / exit_code": 0,
+    "runs / interview / turns / 2 / elapsed_seconds": 10.28,
+    "runs / interview / turns / 3 / exit_code": 0,
+    "runs / interview / turns / 3 / elapsed_seconds": 81.83,
+    "runs / referral / turns / 1 / exit_code": 0,
+    "runs / referral / turns / 1 / elapsed_seconds": 28.05,
+    "runs / referral / turns / 2 / exit_code": 0,
+    "runs / referral / turns / 2 / elapsed_seconds": 12.16,
+    "runs / referral / turns / 3 / exit_code": 0,
+    "runs / referral / turns / 3 / elapsed_seconds": 36.51
+  }
+}
