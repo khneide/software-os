@@ -1,36 +1,47 @@
 # Software OS
 
-Software OS is a portable skill for software development. It guides idea exploration, new-project bootstrap, onboarding, small changes, features, bug fixes, and refactors. It also reviews proposed tests against public behavior and existing tests. In Codex, one delivery request can continue through planning, supervised implementation and verification. Prepare bounded unattended execution from a local Markdown backlog, one GitHub issue, or a GitHub spec with selected child tickets. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
-
-Codex CLI `0.174.0` on macOS is the tested host. The release matrix exercises local Markdown for both delivery modes. Supervised delivery follows the project's configured tracker and authorized operations. Bounded AFK uses one local Git checkout, sequential ticket execution and explicit approval of the exact run definition. Live hosted-tracker and additional-host parity remain unverified. [Installed release evaluation](docs/sop-release-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
+Software OS is a Codex skill for exploring ideas, onboarding to repositories, and shipping verified software changes. Use it to plan and deliver features, diagnose bugs, guide refactors, or review a proposed test. It supports supervised delivery and approved unattended implementation from a local Markdown backlog or selected GitHub issues. [Skill entry](skills/software-os/SKILL.md) · [Agent Skills specification](https://agentskills.io/specification)
 
 <a name="install-for-codex-in-one-repository"></a>
 
-## Install for Codex
+## Quick start for Codex
 
-Choose a **global install** for your user account or a **project install** for one Git worktree. You need Codex, Git, Python 3.9 or later, and a local Software OS checkout. Replace `/absolute/path/to/software-os` in the commands with your checkout's path.
+You need Codex CLI, Git 2.30 or later to clone this SHA-256 repository, and Python 3.9 or later. The tested host is Codex CLI `0.174.0` on macOS. [Release evaluation](docs/sop-release-evaluation.md)
 
-**Global** installs work in any project and outside Git. Run from any directory.
+1. In a directory where you keep your tools, clone the Software OS source and save its absolute path for the next command.
+
+   ```sh
+   git clone https://github.com/khneide/software-os.git
+   software_os_source="$(cd software-os && pwd)"
+   ```
+
+2. In the same terminal, change into the Git worktree you want Codex to work on. Replace `/path/to/your/project` with that project's path. Install into the project and check that the status reports the project scope.
+
+   ```sh
+   cd /path/to/your/project
+   python3 "$software_os_source/scripts/install_codex.py" install --project
+   python3 "$software_os_source/scripts/install_codex.py" status
+   ```
+
+3. Still in your project worktree, launch a fresh session with `codex` and enter this prompt.
+
+   ```text
+   $software-os Onboard this repository and establish a baseline from the project's own checks.
+   ```
+
+   For this first run, choose a project with a check documented in its README. Expect Codex to find and run the project check and report the command and result.
+
+## Installation scopes
+
+A **project install** applies to one Git worktree and takes precedence over a global install in that worktree. A **global install** applies to your user account and works in any project or outside Git. To install globally, run this from any directory.
 
 ```sh
-python3 '/absolute/path/to/software-os/scripts/install_codex.py' install --global
+python3 "$software_os_source/scripts/install_codex.py" install --global
 ```
 
-**Project** installs take precedence over global installs in that worktree. Run from anywhere inside the target worktree.
-
-```sh
-python3 '/absolute/path/to/software-os/scripts/install_codex.py' install --project
-```
-
-Both commands work offline and make stable copies of Software OS, the pinned Matt Pocock skills, and their MIT license. Those copies work after the source checkout moves or changes. [Upstream lock](vendor/mattpocock-skills.lock.json) · [Installation lifecycle evaluation](docs/sop-release-evaluation.md#scoped-installation-lifecycle)
+Both install commands work offline after cloning. They make stable copies of Software OS and the pinned Matt Pocock skills, with their respective MIT notices. The copies keep working if the source checkout moves. For the commands below, replace `/absolute/path/to/software-os` with the source checkout's path. [Upstream lock](vendor/mattpocock-skills.lock.json) · [Installation lifecycle evaluation](docs/sop-release-evaluation.md#scoped-installation-lifecycle)
 
 ## Use Software OS
-
-Open a fresh Codex session in your project by running `codex` there. Try asking for a baseline from the project's own checks.
-
-```text
-$software-os Onboard this repository and establish a baseline from the project's own checks.
-```
 
 Software OS can suggest a model and reasoning effort based on the task and the settings available for the current turn. For unattended runs, the model and effort appear in the definition you approve. You can also save an AFK default in the project's `.software-os/config.json`. [Interactive guidance](skills/software-os/references/interactive.md#model-and-reasoning-effort) · [AFK project default](skills/software-os/references/afk.md#draft-the-run)
 
@@ -118,8 +129,15 @@ Review the target checkout, issue sources, checks, base and full definition. To 
 
 ## Project status
 
+Supervised delivery follows the project's configured tracker and authorized operations. Unattended delivery uses one local Git checkout, sequential ticket execution, and explicit approval of the exact run definition. The release evaluation covers both delivery modes with local Markdown. Separate GitHub evaluations cover live import, bounded execution from saved snapshots, and connection and permission checks. Additional host parity remains unverified. [GitHub evaluation](docs/github-afk-slice-5-evaluation.md) · [AFK instructions](skills/software-os/references/afk.md)
+
+
 The installed idea exploration evaluation covers a new idea, an open-ended change with different owner goals, a saved brief resumed in a fresh session, and an authorized local site preview. The replay used fictional hiring evidence and local verification. Live Ghost editing, AWS changes, and hiring outcomes remain unverified. [Idea exploration release evaluation](docs/idea-exploration-release-evaluation.md)
 
 The installed procedure release covers a feature from one request, supervised delivery from an existing backlog, and bounded AFK delivery from the same unchanged local spec and tickets. The release matrix includes installation, enrollment, bootstrap with exact-revision CI, and legacy AFK recovery. [Installed release evaluation](docs/sop-release-evaluation.md) · [Release roadmap](SOFTWARE-OS.md#15-agreed-release-roadmap)
 
 Run `python3 -B -m unittest discover -s tests` from the Software OS checkout for the regression suite. Maintainers can replay individual handoffs, the whole procedure, and dependency rollback. [Replay commands](docs/sop-replay-evaluation.md) · [Rollback commands](docs/sop-upstream-upgrade.md)
+
+## License
+
+Software OS uses the [MIT License](LICENSE). The bundled Matt Pocock skills carry their [own MIT notice](vendor/mattpocock-skills/LICENSE).

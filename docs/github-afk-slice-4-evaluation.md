@@ -1,5 +1,7 @@
 # Live GitHub AFK evaluation
 
+This report describes the original evaluation builds. Test accounts and trackers are labeled consistently for publication.
+
 Slice 4 passed all three live cases and both offline gates. [Live results](#live-results) · [Slice 4 acceptance](github-afk-implementation-plan.md#slice-4-handoff) · [Slice 3 installed-workflow replay](github-afk-slice-3-evaluation.md)
 
 ## Confirm the tracker inputs
